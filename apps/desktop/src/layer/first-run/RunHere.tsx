@@ -14,6 +14,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import {
+  checkServerOrGate,
   type ConnectProblem,
   connectOutcome,
   defaultPlace,
@@ -353,7 +354,7 @@ export function RunHere({
     const use = async () => {
       if (view.claim) return onLink(connectLink(view.server, { claim: view.claim }));
       setChecking(true);
-      const outcome = connectOutcome(view.server, await host.checkServer(view.server), ownAddresses(status));
+      const outcome = connectOutcome(view.server, await checkServerOrGate(host, view.server), ownAddresses(status));
       setChecking(false);
       if (outcome.kind === "problem") setProblem(outcome);
       else if (outcome.kind === "use") await onUse(outcome.server);
