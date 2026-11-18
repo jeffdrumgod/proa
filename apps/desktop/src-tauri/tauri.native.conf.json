@@ -9,5 +9,12 @@
     "macOS": {
       "files": { "PlugIns/DockTile.plugin": "native/DockTile.plugin" }
     }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://127.0.0.1:9/updates-disabled-team-build"
+      ]
+    }
   }
 }
