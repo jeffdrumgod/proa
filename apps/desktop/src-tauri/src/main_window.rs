@@ -108,9 +108,13 @@ fn route(url: &Url, site: &Url) -> Route {
 
 /// The route for `url` against the server open now; with none, only the blank page the window opens with stays in it
 /// (the window exists before any server is chosen: the app layer's first run is over it, ADR 0265).
+/// A server behind a gate (Cloudflare Access): its sign-in page, and the gate's pages during it, stay (gate.rs).
 fn route_now(app: &AppHandle, url: &Url) -> Route {
     match site(app) {
-        Some(site) => route(url, &site),
+        Some(site) => match crate::gate::stays(app, url, &site) {
+            Some(true) => Route::Stay,
+            _ => route(url, &site),
+        },
         None if url.as_str() == BLANK => Route::Stay,
         None => outside_or_drop(url),
     }
@@ -208,6 +212,13 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
     if let Some(page) = app.get_webview(LABEL) {
         if page.url().is_ok_and(|u| u.scheme() == "about") {
             page.navigate(url.unwrap_or(site)).map_err(|e| e.to_string())?;
+        } else if page.url().is_ok_and(|u| !same_site(&u, &site)) {
+            // The window shows the gate's sign-in: the page asked for waits until the server's page is back
+            // (its route would otherwise run on the sign-in's own page).
+            if let Some(url) = url.filter(|u| go_in_page(u).is_some()) {
+                crate::gate::defer(app, url);
+            }
+            return front(app);
         } else if let Some(js) = url.as_ref().and_then(go_in_page) {
             page.eval(js).map_err(|e| e.to_string())?;
         }
@@ -294,8 +305,9 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // ADR 0154), that it takes the person's app icon (`appIcon`, ADR 0179) and how this computer draws
         // (`renderer`, and Linux's `system` facts: graphics.rs), and that this computer's settings are the app's own
         // screens (`settings`, ADR 0265: the site lists them and asks for one with `this_mac` `settings`); nothing else.
+        // Never on a gate's sign-in page (gate.rs, Cloudflare Access), which isn't the site's.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system} }});",
+            "if (!location.hostname.endsWith(\".cloudflareaccess.com\")) window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system} }});",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
         ))
@@ -332,6 +344,8 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         .on_page_load(move |page, payload| match payload.event() {
             // The blank page of a window with no server yet loads under the first run: no cover for it.
             PageLoadEvent::Started if payload.url().scheme() == "about" => {}
+            // A page of a gate's sign-in: the page before it stays in sight under a small badge (cover.rs `compact`).
+            PageLoadEvent::Started if crate::gate::on_login_page(payload.url()) => crate::cover::compact(&on_load),
             PageLoadEvent::Started => {
                 crate::cover::show(&on_load);
             }
@@ -339,6 +353,21 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             PageLoadEvent::Finished => {
                 page_loaded();
                 fit_page(&on_load);
+                let url = payload.url();
+                if crate::gate::on_login_page(url) {
+                    // A gate's sign-in never says it painted (`page_ready`): it shows as soon as it loaded.
+                    crate::cover::login_page_shown(&on_load);
+                    return;
+                }
+                if self::site(&on_load).is_some_and(|s| same_site(url, &s)) {
+                    if let Some(js) = crate::gate::back_on_site(&on_load).as_ref().and_then(go_in_page) {
+                        let _ = page.eval(js);
+                    }
+                    // Back from a gate's sign-in, the runners get the new session (reading cookies waits for the
+                    // web view: a thread of its own).
+                    let app = on_load.clone();
+                    std::thread::spawn(move || crate::gate::hand_to_runners(&app, None));
+                }
                 crate::cover::site_loaded(&on_load, &page);
             }
         })
