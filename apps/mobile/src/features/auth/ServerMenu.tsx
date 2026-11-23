@@ -1,5 +1,6 @@
 import { CLOUD_SERVER, serverHost } from "@agenteschat/client/lib/server";
 import { useTranslation } from "react-i18next";
+import { ASKS_SERVER } from "@/config";
 import { accountLabel, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { useOnCloud } from "@/ui/auth/ServerLine";
 import type { HeaderAction, HeaderMenuItem } from "@/ui/headerActions";
@@ -10,7 +11,8 @@ import { router } from "@/ui/navigation";
  * the other places (the system's menu on iOS, Material 3's on Android). The Cloud, checked where it is; "My server…",
  * which opens the address screen (it also scans); the QR code a team's computer shows; signed in on another server
  * already, the way back to it; and, apart, how to have a server of one's own ("Onde fica o seu workspace?" open on
- * that part).
+ * that part). On a build without a server of its own (`ASKS_SERVER`) the Cloud is no choice: neither its row nor the
+ * way to a server of one's own, only the team's server, its QR code and the way back.
  */
 export function useServerMenu(): HeaderAction {
   const { t } = useTranslation();
@@ -18,7 +20,7 @@ export function useServerMenu(): HeaderAction {
   const onCloud = useOnCloud();
   const back = useServerToReturn();
   const host = serverHost(server);
-  const menu: HeaderMenuItem[] = [
+  const places: HeaderMenuItem[] = [
     {
       label: t("mobile.auth.server.menuCloudRow"),
       icon: "cloud",
@@ -61,6 +63,7 @@ export function useServerMenu(): HeaderAction {
       onPress: () => router.push({ pathname: "/where", params: { get: "1" } }),
     },
   ];
+  const menu = ASKS_SERVER ? places.filter((item) => item.icon !== "cloud" && item.section !== "get") : places;
   // The places before "get" are one section of their own, so the system draws its line between the two.
   for (const item of menu) item.section ??= "where";
   return {

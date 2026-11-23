@@ -34,8 +34,9 @@ const RINGS_FULL_SCREEN = variant === "preview";
 const suffix = variant === "production" ? "" : `.${variant}`;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://app.agentes.chat";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
-// files (apps/server/src/app-links.ts).
-const linkHost = new URL(apiUrl).host;
+// files (apps/server/src/app-links.ts). An empty address builds an app with no server of its own (it asks for one
+// first, src/config.ts `ASKS_SERVER`), and so with no host whose links it opens.
+const linkHost = apiUrl.trim() ? new URL(apiUrl).host : null;
 
 /**
  * The website's pages that open the app on Android (its intent filters; `*` is any text), the same list the server
@@ -138,7 +139,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // layout of ADR 0212 (two panes from 600 points, `homeOrientation` free there); also what lets it resize on a Mac.
     supportsTablet: true,
     usesAppleSignIn: true,
-    associatedDomains: [`applinks:${linkHost}`],
+    associatedDomains: linkHost ? [`applinks:${linkHost}`] : [],
     config: { usesNonExemptEncryption: false },
   },
   android: {
@@ -172,18 +173,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Nor from a library's manifest, while it isn't declared.
       ...(RINGS_FULL_SCREEN ? [] : ["android.permission.USE_FULL_SCREEN_INTENT"]),
     ],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: APP_LINK_PATTERNS.map((pattern) => ({
-          scheme: "https",
-          host: linkHost,
-          pathPattern: pattern.replace(/\*/g, ".*"),
-        })),
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    intentFilters: linkHost
+      ? [
+          {
+            action: "VIEW",
+            autoVerify: true,
+            data: APP_LINK_PATTERNS.map((pattern) => ({
+              scheme: "https",
+              host: linkHost,
+              pathPattern: pattern.replace(/\*/g, ".*"),
+            })),
+            category: ["BROWSABLE", "DEFAULT"],
+          },
+        ]
+      : [],
   },
   // Native permission texts (the OS shows them before the app's i18n runs). Only ready languages
   // (@agenteschat/i18n/locale), here and in `supportedLocales`: the stores list these as the app's languages.
