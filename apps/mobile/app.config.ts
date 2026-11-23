@@ -248,6 +248,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "expo-font",
       { fonts: ["./assets/fonts/FunnelDisplay-Light.ttf", "./assets/fonts/Doto-Rond100-SemiBold.ttf"] },
     ],
+    // Portrait screen and Wi-Fi optional: Play would otherwise require both (ML Kit's scanners, expo-network).
+    "./plugins/with-optional-hardware",
     // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
     "./plugins/with-app-icons",
     [
