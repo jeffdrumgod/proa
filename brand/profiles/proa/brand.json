@@ -753,6 +753,13 @@
       "count": 1
     },
     {
+      "why": "agent: Timo says its own accessoryTop (agent/proa-agent.js: its curves reach past the coarse picture)",
+      "file": "packages/ui/src/agent/engine.js",
+      "find": "export function accessoryTop(name) {",
+      "replace": "function upstreamAccessoryTop(name) {",
+      "count": 1
+    },
+    {
       "why": "agent look: engine.d.ts declares the profile's drawPorthole",
       "file": "packages/ui/src/agent/engine.d.ts",
       "find": "export function drawSleep(ctx: Ctx2D, s: number, frame: BodyFrame | undefined, color: string, t?: number): void;",

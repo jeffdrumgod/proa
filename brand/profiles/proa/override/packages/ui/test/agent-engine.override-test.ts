@@ -193,9 +193,40 @@ describe("a sleeping agent (paused until its plan or budget is back)", () => {
 
 describe("what an accessory reaches above the body", () => {
   test("each one's top, drawn with the head lifted a row, within it; the tallest is the room every avatar leaves", () => {
+    // The Proa's accessories are curves (paths, ellipses, rounded rects), not the upstream's cells: every point they
+    // reach is recorded through the drawing's translate and scale.
+    const ys: number[] = [0];
+    let m = { sx: 1, sy: 1, tx: 0, ty: 0 };
+    const kept: (typeof m)[] = [];
+    const at = (y: number) => ys.push(m.ty + m.sy * y);
+    const calls: Record<string, (...a: number[]) => void> = {
+      save: () => kept.push({ ...m }),
+      restore: () => {
+        m = kept.pop() ?? m;
+      },
+      translate: (x: number, y: number) => {
+        m = { ...m, tx: m.tx + m.sx * x, ty: m.ty + m.sy * y };
+      },
+      scale: (x: number, y: number) => {
+        m = { ...m, sx: m.sx * x, sy: m.sy * y };
+      },
+      moveTo: (_x, y) => at(y),
+      lineTo: (_x, y) => at(y),
+      quadraticCurveTo: (_cx, cy, _x, y) => (at(cy), at(y)),
+      bezierCurveTo: (_ax, ay, _bx, by, _x, y) => (at(ay), at(by), at(y)),
+      ellipse: (_x, y, _rx, ry) => at(y - ry),
+      arc: (_x, y, r) => at(y - r),
+      roundRect: (_x, y) => at(y),
+      rect: (_x, y) => at(y),
+      fillRect: (_x, y) => at(y),
+    };
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (_t, k) => (typeof k === "string" && k in calls ? calls[k] : () => undefined),
+      set: () => true,
+    });
     for (const name of ACCESSORY_NAMES) {
-      const ys: number[] = [0];
-      const ctx = { fillStyle: "", fillRect: (_x: number, y: number) => ys.push(y) };
+      ys.length = 0;
+      ys.push(0);
       for (const head of [0, -1 / 16]) drawAccessory(ctx as never, 16, name, { head: [0, head] } as never);
       expect({ name, above: -Math.min(...ys) / 16 <= accessoryTop(name) }).toEqual({ name, above: true });
     }

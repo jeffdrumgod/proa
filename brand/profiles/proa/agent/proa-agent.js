@@ -679,6 +679,24 @@ export const ACCESSORIES = {
 export const ACCESSORY_NAMES = ["none", ...Object.keys(ACCESSORIES)];
 
 /**
+ * How far one accessory reaches above the body, in body fractions, with the row the head's parallax may lift it: the
+ * upstream reads it off the coarse picture (`ACCESSORIES`), but the Proa draws curves that reach past it (a cap's peak,
+ * the headphones' band, the signal flag's pole). Measured from `drawAccessory` and rounded up to sixteenths; the tallest
+ * is `ACCESSORY_REACH.top`. Whatever sits over a drawn agent (a bubble it says) starts above it.
+ */
+const PROA_ACCESSORY_TOP = {
+  hat: 3 / 16,
+  cap: 3 / 16,
+  headphones: 2 / 16,
+  crown: 4 / 16,
+  beanie: 3 / 16,
+  party: 9 / 16,
+};
+export function accessoryTop(name) {
+  return PROA_ACCESSORY_TOP[name] ?? 0;
+}
+
+/**
  * What a crew member wears for its job on board, in the body's own space (inside drawAgent's `after`), with the head's
  * parallax: `hat` the captain's cap with the gold sail, `cap` the deck cap, `headphones` the radio's, `headset` the
  * engineer's, `antenna` round glasses (research), `beanie` the fisherman's wool cap, `crown` the sou'wester, `bow` the
