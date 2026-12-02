@@ -14,8 +14,8 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import {
-  checkServerOrGate,
   type ConnectProblem,
+  checkServerOrGate,
   connectOutcome,
   defaultPlace,
   type HereStep,
