@@ -150,6 +150,12 @@ jobs:
           echo "$SHA  $OUT" | sha256sum -c -
           "$OUT" --version
 
+      # agent-desktop beside the runner (ADR 0258): the pinned release, checked against machine-protocol.ts's SHA-256.
+      - name: Fetch agent-desktop
+        run: |
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" ${{ matrix.triple }}
+          "$BIN_DIR/agent-desktop-${{ matrix.triple }}.exe" --version
+
       - name: Run the server here once
         run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe" apps/desktop/src-tauri/native
 
@@ -169,7 +175,7 @@ jobs:
       - name: Check the app's files
         run: |
           RELEASE=apps/desktop/src-tauri/target/release
-          for f in agentes-runner.exe agent-browser.exe server/native.js web/index.html licenses/bun/LICENSE.md licenses/agent-browser/LICENSE; do
+          for f in agentes-runner.exe agent-browser.exe agent-desktop.exe server/native.js web/index.html licenses/bun/LICENSE.md licenses/agent-browser/LICENSE licenses/agent-desktop/LICENSE; do
             test -s "$RELEASE/$f" || { echo "::error::$f is missing"; exit 1; }
           done
 
@@ -260,6 +266,10 @@ jobs:
           echo "$SHA  $OUT" | sha256sum -c -
           chmod +x "$OUT"
 
+      # agent-desktop beside the runner (ADR 0258): the pinned release, checked against machine-protocol.ts's SHA-256.
+      - name: Fetch agent-desktop
+        run: bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" ${{ matrix.triple }}
+
       - name: Run the server here once
         run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner-${{ matrix.triple }}" apps/desktop/src-tauri/native
 
@@ -291,12 +301,12 @@ jobs:
       - name: Check the packages' files
         run: |
           dpkg-deb -c "../out/Proa-Linux-${{ matrix.pkg }}.deb" > "$RUNNER_TEMP/deb.txt"
-          for f in /agentes-runner /agent-browser /server/native.js /web/index.html /licenses/bun/LICENSE.md /licenses/agent-browser/LICENSE; do
+          for f in /agentes-runner /agent-browser /agent-desktop /server/native.js /web/index.html /licenses/bun/LICENSE.md /licenses/agent-browser/LICENSE /licenses/agent-desktop/LICENSE; do
             grep -q -- "$f\$" "$RUNNER_TEMP/deb.txt" || { echo "::error::$f is not in the deb"; exit 1; }
           done
           dir=$(mktemp -d)
           (cd "$dir" && "$GITHUB_WORKSPACE/out/Proa-Linux-${{ matrix.arch }}.AppImage" --appimage-extract > /dev/null)
-          for name in agentes-runner agent-browser; do
+          for name in agentes-runner agent-browser agent-desktop; do
             cmp "$BIN_DIR/$name-${{ matrix.triple }}" "$dir/squashfs-root/usr/bin/$name" \
               || { echo "::error::the AppImage's $name isn't the one built"; exit 1; }
           done
