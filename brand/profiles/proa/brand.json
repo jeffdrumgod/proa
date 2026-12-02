@@ -564,6 +564,36 @@
       "replace": "      // This build asks nobody for releases (the upstream's are not its own): no call, no notice.\n      serverRelease: async () => null,\n"
     },
     {
+      "why": "privacy: the Devin CLI is off until the computer's owner turns it on (ADR 0253): no longer following Codex's switch",
+      "file": "apps/server/runner/config.ts",
+      "find": "        devin: tools.devin ?? tools.codex,\n",
+      "replace": "        // This build: the Devin CLI only where its owner turned it on (`agentes-runner tools enable devin`, Settings › Tools).\n        devin: tools.devin ?? false,\n"
+    },
+    {
+      "why": "privacy: the Devin CLI is off until the computer's owner turns it on (ADR 0253): a home paired before protocol 10",
+      "file": "apps/server/runner/config.ts",
+      "find": "    tools: { claude: on, codex: on, cursor: on, opencode: on, grok: on, antigravity: on, devin: on, commands: on },\n",
+      "replace": "    tools: { claude: on, codex: on, cursor: on, opencode: on, grok: on, antigravity: on, devin: false, commands: on },\n"
+    },
+    {
+      "why": "privacy: the Devin CLI is off until the computer's owner turns it on (ADR 0253): pairing from the terminal",
+      "file": "apps/server/runner/main.ts",
+      "find": "      antigravity: exec,\n      devin: exec,\n",
+      "replace": "      antigravity: exec,\n      devin: false,\n"
+    },
+    {
+      "why": "privacy: agents don't use the person's own apps (ADR 0258, on upstream with no switch): the runner serves none",
+      "file": "apps/server/runner/apps.ts",
+      "find": "  info(): RunnerTerminalInfo {\n    if (this.opts.systemMode) {\n",
+      "replace": "  info(): RunnerTerminalInfo {\n    // This build doesn't let agents use the person's own apps (ADR 0258 has no switch upstream): never served here.\n    return { available: false, code: \"apps_off\", reason: \"This build doesn't let agents use the person's apps\" };\n    if (this.opts.systemMode) {\n"
+    },
+    {
+      "why": "privacy: agents don't use the person's own apps (ADR 0258, on upstream with no switch): the server offers no apps_* tools",
+      "file": "apps/server/src/engine.ts",
+      "find": "      // The person's own apps on their connected computer (ADR 0258): with Run code, when its runner serves them.\n      createPersonAppsToolSource({ machines: { hub: machineHub } }),\n",
+      "replace": "      // No tools for the person's own apps (ADR 0258): this build doesn't offer them.\n"
+    },
+    {
       "why": "presence badge: a round disc instead of the agent's body with its cut corner (web and phone share the cells)",
       "file": "packages/ui/src/presence/badge.ts",
       "find": "const SHAPE = [\n  \".#######.\",\n  \"#########\",\n  \"#########\",\n  \"#########\",\n  \"#########\",\n  \"#########\",\n  \"#########\",\n  \"#########\",\n  \"########.\",\n];",
