@@ -81,6 +81,7 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import { DEBUG_LOG_MIN_CLAUDE, debugLogMark, slowTurn, turnEvidence } from "./cli-debug";
 import { withGitBash } from "./cli-install";
 import { coAuthorLines, commitAuthorEnv } from "./co-authors";
 import { ownBranches } from "./command-gate";
@@ -92,6 +93,15 @@ import { descendantPids, killTree } from "./exec";
 import { cliSpawn, endedNotFound, envValue } from "./executors";
 import { HARDENED_GIT_ARGS } from "./git-guard";
 import { readJson, writeJson } from "./json-file";
+import { firstDifference } from "./lines";
+import {
+  type LocalKeys,
+  type LocalSpawn,
+  localMcpDefs,
+  localMcpEntries,
+  localSignature,
+  openLocalKeys,
+} from "./local-mcp";
 import {
   CHAT_DENIED_TOOLS,
   chatToolsBreach,
@@ -111,6 +121,7 @@ import type { Spawn } from "./scope-gate";
 import { applySharedBin } from "./shared-folder";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 import { turnZoneEnv } from "./turn-zone";
+import { runnerVault } from "./vault";
 
 /**
  * Brain turns (protocol 8, ADR 0032): Claude Code thinks for an agent on
@@ -201,6 +212,8 @@ export const BRAIN_MAX_PROCESSES = 1;
  */
 export const READY_MIN_FREE_BYTES = MIN_FREE_BYTES + 1.5 * 1024 ** 3;
 export const READY_IDLE_MS = 20 * 60_000;
+/** Past `READY_IDLE_MS` a new ready process takes the old one's place, while the agent's last turn is this recent. */
+export const READY_REFRESH_FOR_MS = 2 * 60 * 60_000;
 /** Sessions adopted ready processes are kept for (`adopted.json`): resumed by the id the server knows them by. */
 const ADOPTED_KEPT = 2000;
 const ADOPTED_KEEP_MS = 30 * 86_400_000;
@@ -391,7 +404,10 @@ export interface ParsedBrainLine {
   task?: ParsedTask;
   /** `system` `init`: a turn starts. */
   turnStart?: boolean;
-  /** A `rate_limit_event`'s `rate_limit_info` (plan usage, protocol 19), whatever its status. */
+  /**
+   * A `rate_limit_event`'s `rate_limit_info` (plan usage, protocol 19), whatever its status; on a turn's end with none,
+   * what the end said of the plan (refused by its words, or let through).
+   */
   rateLimit?: Record<string, unknown>;
   /** Tool results went back to the model (a tool boundary: queued messages and task notices are read there). */
   boundary?: boolean;
@@ -472,6 +488,8 @@ function taskOf(ev: Record<string, unknown>): ParsedTask | undefined {
 
 /** Where a request's model time went on its process, for its timings (`ClaudeStreamParser.stats`). */
 export interface ClaudeTurnStats {
+  /** The CLI's first API request of the main conversation (`system/status` "requesting"). */
+  firstRequestAt?: number;
   /** The API's first streamed message of the main conversation (`message_start`), and its first whole block. */
   firstTokenAt?: number;
   firstAssistantAt?: number;
@@ -533,6 +551,8 @@ export class ClaudeStreamParser {
   private limited = false;
   /** A `rate_limit_event` said `rejected`: the plan itself refused, whatever the result's text. */
   private rejected = false;
+  /** A `rate_limit_event` came this turn, whatever its status: it told the stored usage already. */
+  private rateLimitSeen = false;
   private limitSent = false;
   /** The turn used a tool (ours or Claude Code's own): a cut now loses work the API couldn't see. */
   private worked = false;
@@ -569,6 +589,7 @@ export class ClaudeStreamParser {
     this.turnModel = undefined;
     this.limited = false;
     this.rejected = false;
+    this.rateLimitSeen = false;
     this.limitSent = false;
     this.worked = false;
     this.resetsAt = undefined;
@@ -607,6 +628,7 @@ export class ClaudeStreamParser {
         // Claude Code says `init` as each turn starts (also one it starts by itself).
         if (ev.subtype === "init") return { events: [], turnStart: true };
         if (ev.subtype === "status" && main) this.compacting = ev.status === "compacting";
+        if (ev.subtype === "status" && main && ev.status === "requesting") this.stats.firstRequestAt ??= this.now();
         if (ev.subtype === "compact_boundary" && main) {
           this.compacted = true;
           this.compacting = false;
@@ -737,6 +759,7 @@ export class ClaudeStreamParser {
       }
       case "rate_limit_event": {
         const info = isObj(ev.rate_limit_info) ? ev.rate_limit_info : {};
+        this.rateLimitSeen = true;
         if (info.status !== "rejected") return { events: [], rateLimit: info };
         this.limited = true;
         this.rejected = true;
@@ -932,6 +955,10 @@ export class ClaudeStreamParser {
         text: text.slice(0, BRAIN_LIMITS.doneText),
         ...(session ? { session: { id: session } } : {}),
       },
+      // The plan let this turn through: a refusal the stored usage knew only from its words is over. An endpoint that
+      // never sends a `rate_limit_event` (a coding plan's) would otherwise read as at its limit until a probe, and
+      // forever where no usage can be read (MiniMax). With no refusal stored this changes nothing (`withRateLimit`).
+      ...(this.rateLimitSeen ? {} : { rateLimit: { status: "allowed" } }),
     };
   }
 }
@@ -1108,6 +1135,8 @@ export interface ClaudeLaunch {
    * no Claude in Chrome (its setup adds its tools to the allowed ones).
    */
   noSlashCommands?: boolean;
+  /** `--debug-file`: the CLI's own debug log, read for a slow or failed turn (`cli-debug.ts`). */
+  debugFile?: string;
 }
 
 /**
@@ -1225,9 +1254,10 @@ export function brainProfileLaunch(
     strictMcp: !personalMcp,
     promptTool: true,
     permissionMode: asksFirst ? "default" : "acceptEdits",
-    // With the owner's own MCP servers the owner's settings stay, and so does every tool of Claude Code but the web.
+    // With the owner's own MCP servers their user settings load too, and every tool of Claude Code but the web. Only
+    // "user": the folder's `.claude/settings*.json` and `.mcp.json` stay off (ADR 0117), as the agent can write them.
     ...(personalMcp
-      ? { disallowedTools: WEB_BUILTIN_TOOLS }
+      ? { settingSources: "user", disallowedTools: WEB_BUILTIN_TOOLS }
       : {
           settingSources: "",
           builtinTools: code ? [...BRAIN_BUILTIN_TOOLS, ...CODE_SESSION_TOOLS] : BRAIN_BUILTIN_TOOLS,
@@ -1271,6 +1301,7 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
     ...(l.builtinTools ? ["--tools", l.builtinTools.join(",")] : []),
     ...(l.disallowedTools?.length ? ["--disallowedTools", l.disallowedTools.join(",")] : []),
     ...(l.noSlashCommands ? ["--disable-slash-commands", "--no-chrome"] : []),
+    ...(l.debugFile ? ["--debug-file", l.debugFile] : []),
     l.resume ? "--resume" : "--session-id",
     l.session,
   ];
@@ -1357,6 +1388,8 @@ export class ClaudeProcess {
   bridgeCalls = 0;
   /** When one of those started or ended: its silence counts from there too. */
   bridgeChangedAt = 0;
+  /** Its MCP server's first ask for our tool list since the turn began, and how long our answer took (`bridgeList`). */
+  toolsList: { at: number; ms: number } | null = null;
   /** Its shell timeout when a command sets none (`BASH_DEFAULT_TIMEOUT_MS` in its env, else the CLI's own). */
   readonly bashDefaultMs: number;
   /** Its API timeout (`API_TIMEOUT_MS` in its env), when set. */
@@ -2092,6 +2125,8 @@ export interface BrainManagerOptions {
   };
   /** The local MCP bridge (where the daemon listens and how to start `agentes-runner mcp`). */
   mcp?: { socketPath: string; command: string[] };
+  /** A process's run began: the bridge asks for that run's tool list now, while the CLI starts (`McpBridge.prefetch`). */
+  prefetchTools?: (processId: string) => void;
   /** The runner's home (its accounts among it): turns never read it. */
   runnerHome?: string;
   /**
@@ -2155,6 +2190,8 @@ interface Live {
   keptSystem: string;
   /** Its per-process files. */
   dir: string;
+  /** Its CLI's debug log (`cli-debug.ts`), where its version writes one. */
+  debugFile?: string;
   /** Delegated: its bridge at the agent's worker, as root told it last. */
   bridged?: { frame: DelegatedFrame; to: DelegatedTurn };
   cwd: string;
@@ -2195,6 +2232,8 @@ interface BridgeEntry {
   redact?: (text: string) => string;
   /** Its process, which waits on the bridge while a call of it runs (`bridgeCall`). */
   proc?: ClaudeProcess;
+  /** Its local MCP servers with Vault keys, which the runner starts for it (`relay-local`), by name. */
+  local?: Map<string, LocalSpawn>;
 }
 
 /** What root tells the agent's worker of one process, but who it is for (`DelegatedBridge`). */
@@ -2243,7 +2282,12 @@ export interface BrainTurnContext {
   oauthToken?: string;
   /** Root, a sign-in several agents share: the CLI runs as its user and the agent's worker does the rest. */
   delegated?: DelegatedTurn;
+  /** Set by the manager: the Vault keys of the turn's local MCP servers, opened (`openLocalKeys`), in memory only. */
+  localKeys?: LocalKeys;
 }
+
+/** A turn that works (no `plan` or `chat` profile): only it loads the owner's servers. */
+const workTurn = (req: BrainTurnRequest) => (req.permissions?.mode ?? "work") === "work";
 
 /** A session is remembered per account: the same id in another account's folder is another session. */
 const ranKeyOf = (req: BrainTurnRequest, session: string) =>
@@ -2330,10 +2374,11 @@ export class BrainManager {
   private keep: ReadonlySet<string> | undefined;
   /** The same per agent, where one manager runs several agents' CLIs (root's). */
   private readonly keeps = new Map<string, ReadonlySet<string>>();
-  /** Each agent's system text as its last turn sent it (`prewarm`): the same in each of its conversations. */
-  private readonly systems = new Map<string, string>();
-  /** …and the folder its last turn ran in. */
-  private readonly cwds = new Map<string, string>();
+  /**
+   * Each agent's system text as its last turn on each account sent it, and the folder it ran in (`prewarm`): the same
+   * in each of its conversations. Kept on disk too (`lastTurnFile`), so a warm start after a restart has it.
+   */
+  private readonly lastTurns = new Map<string, { system: string; cwd: string }>();
   /** Ended background shells of sessions with no process to tell, by `brainKey`: their next turn hears of them. */
   private readonly notices = new Map<string, ToolNotice[]>();
   /** Why each session's last process ended (`brainKey`), oldest first: its next turn's cold cause. */
@@ -2341,7 +2386,10 @@ export class BrainManager {
   /** Each agent's ready process, by its session (`adoptReady`). */
   private readonly ready = new Map<string, string>();
   /** The launch each agent's last turn had, for its ready process: the request without its words, and its context. */
-  private readonly lastLaunch = new Map<string, { req: BrainTurnRequest; ctx: BrainTurnContext; cwd: string }>();
+  private readonly lastLaunch = new Map<
+    string,
+    { req: BrainTurnRequest; ctx: BrainTurnContext; cwd: string; at: number }
+  >();
   /** The server's session id → the ready process's session that answers for it (`adopted.json`); read once. */
   private adopted: Map<string, { to: string; at: number }> | null = null;
   private readonly log: (line: string) => void;
@@ -2395,6 +2443,38 @@ export class BrainManager {
     return at < 0 ? key : `${key.slice(0, at)}:${this.sessionOf(key.slice(at + 1))}`;
   }
 
+  /** Where `lastTurns` keeps an agent's last turn on an account (`""`: the computer's own sign-in). */
+  private lastTurnFile(key: string) {
+    const name = createHash("sha256").update(key).digest("hex").slice(0, 32);
+    return path.join(this.opts.root, "last-turns", `${name}.json`);
+  }
+
+  /** The agent's last turn on `account` that kept its process: its system text and folder, if any. */
+  private lastTurn(agentId: string, account: unknown) {
+    const key = JSON.stringify([agentId, typeof account === "string" ? account : ""]);
+    const known = this.lastTurns.get(key);
+    if (known) return known;
+    const kept = readJson<{ system?: unknown; cwd?: unknown }>(this.lastTurnFile(key));
+    if (typeof kept?.system !== "string" || typeof kept.cwd !== "string") return undefined;
+    const found = { system: kept.system, cwd: kept.cwd };
+    this.lastTurns.set(key, found);
+    return found;
+  }
+
+  private keepLastTurn(agentId: string, account: unknown, system: string, cwd: string) {
+    const key = JSON.stringify([agentId, typeof account === "string" ? account : ""]);
+    const known = this.lastTurns.get(key);
+    if (known?.system === system && known.cwd === cwd) return;
+    this.lastTurns.set(key, { system, cwd });
+    try {
+      const file = this.lastTurnFile(key);
+      mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      writeJson(file, { system, cwd });
+    } catch (err) {
+      this.log(`brain: couldn't keep an agent's last launch (${err instanceof Error ? err.message : String(err)})`);
+    }
+  }
+
   /**
    * A new conversation of the agent takes its ready process instead of starting one: that process's session answers
    * for the server's from now on (`sessionOf`), here and after a restart. Only a session that never ran here, and only
@@ -2432,7 +2512,7 @@ export class BrainManager {
    */
   private startReady(agentId: string) {
     const last = this.lastLaunch.get(agentId);
-    const system = this.systems.get(agentId);
+    const system = last && this.lastTurn(agentId, last.req.account)?.system;
     if (this.closed || !last || system === undefined || this.ready.has(agentId) || this.max < 2) return;
     if (this.alive(agentId) >= this.max || !this.opts.readyRoom?.()) return;
     const session = crypto.randomUUID();
@@ -2536,6 +2616,7 @@ export class BrainManager {
       // The run's server-issued bridge token (ADR 0032): the server maps each call to the run.
       ...(b.runToken && isRunToolToken(b.runToken) ? { serverToken: b.runToken } : {}),
       ...(b.redact ? { redact: b.redact } : {}),
+      ...(b.local ? { local: b.local } : {}),
     };
   }
 
@@ -2548,6 +2629,12 @@ export class BrainManager {
     if (!proc) return;
     proc.bridgeCalls = Math.max(0, proc.bridgeCalls + delta);
     proc.bridgeChangedAt = Date.now();
+  }
+
+  /** The MCP bridge answered a tool list of the process `id` asked at `at` in `ms`: a turn's first goes in its timings. */
+  bridgeList(id: string, at: number, ms: number) {
+    const b = this.bridge.get(id);
+    if (b?.proc && b.runId !== null) b.proc.toolsList ??= { at, ms };
   }
 
   /**
@@ -2619,7 +2706,9 @@ export class BrainManager {
     const session = ctx.delegated ? asked : this.sessionOf(asked);
     const chat = req.permissions?.mode === "chat";
     if (ctx.delegated) {
-      if (req.personalMcp === true && !chat) return errorEvent("unsupported", PERSONAL_MCP_REFUSED, false);
+      if ((req.personalMcp === true || (req.localMcp?.servers?.length ?? 0) > 0) && !chat) {
+        return errorEvent("unsupported", PERSONAL_MCP_REFUSED, false);
+      }
       const at = await ctx.delegated.where(chat || typeof req.cwd !== "string" ? undefined : req.cwd);
       return {
         session,
@@ -2656,6 +2745,10 @@ export class BrainManager {
         secrets: withSignIn(ctx.secrets, signIn),
       };
     }
+    // Only a `work` turn loads the servers (`runTurn`): a `plan` turn's boxes stay shut.
+    if ((req.permissions?.mode ?? "work") === "work" && req.localMcp?.keyId) {
+      ctx = { ...ctx, localKeys: await openLocalKeys(runnerVault, ctx.agent.id, req.localMcp) };
+    }
     return { session, cwd, ctx };
   }
 
@@ -2678,13 +2771,14 @@ export class BrainManager {
   /**
    * `brain.warm` (protocol 74): the session's process starts now, as its turn would start it, so the turn finds it
    * open; one already open stays (its idle time starts again). It starts with the session's kept system text, else
-   * the agent's last turn's (`guessed`). Never for a sign-in several agents share, nor before this manager ran a
-   * turn of the agent's, nor past the agent's cap with none of its processes idle.
+   * the agent's last turn's on the same account (`guessed`), never another sign-in's. Never before a turn of the
+   * agent's on that account kept its process here, nor past the agent's cap with none of its processes idle.
    */
   async prewarm(req: BrainWarmRequest, ctx: BrainTurnContext): Promise<BrainWarmReply> {
     const no: BrainWarmReply = { open: false, started: false };
-    const system = this.systems.get(ctx.agent.id);
-    if (this.closed || req.kind !== "claude_code" || ctx.delegated) return no;
+    if (this.closed || req.kind !== "claude_code") return no;
+    const lastTurn = this.lastTurn(ctx.agent.id, req.account);
+    const system = lastTurn?.system;
     const at = await this.place(req, ctx).catch(() => null);
     if (!at || "type" in at) return no;
     if (system === undefined) {
@@ -2692,10 +2786,11 @@ export class BrainManager {
       return no;
     }
     // The agent's folder asked: where its last turn ran instead (a checkout the engine moves its turns to), if still
-    // one it may use.
-    const last = this.cwds.get(ctx.agent.id);
+    // one it may use. A shared sign-in's folder is the one its worker said.
+    const last = lastTurn?.cwd;
     const allowed = (dir: string) => [at.ctx.folder, ...(at.ctx.grants ?? [])].some((root) => isInside(root, dir));
-    if (!req.cwd && req.permissions?.mode !== "chat" && last && allowed(last) && existsSync(last)) at.cwd = last;
+    const moves = !req.cwd && !ctx.delegated && req.permissions?.mode !== "chat";
+    if (moves && last && allowed(last) && existsSync(last)) at.cwd = last;
     const warmTurn = { ...req, runId: "warm", system, conversation: "", prompt: "", mcp: { token: "" } };
     const adopted = this.adoptReady(
       ctx.agent.id,
@@ -2763,6 +2858,8 @@ export class BrainManager {
         ? (req.model ?? null)
         : { set: model !== undefined, fallback: fallbackModelFor(model) ?? null },
       personal: req.personalMcp === true,
+      // Another pick of the owner's servers, or other values of their keys: a new process (resumed).
+      local: localSignature(workTurn(req) ? req.localMcp : undefined, ctx.localKeys),
       perm: req.permissions ?? null,
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
@@ -2804,23 +2901,40 @@ export class BrainManager {
     };
     let warm = false;
     let cold: BrainColdCause | undefined;
+    /** A warm start's text against this turn's: where they part (`warmMismatchAt`). */
+    let mismatchAt: number | undefined;
     let started: Live | undefined;
     const since = (at: number | null | undefined) => (at != null && at >= startedAt ? at - startedAt : undefined);
+    /** Where this turn's lines of its CLI's debug log begin. */
+    let debugFrom: number | undefined;
+    let sentAt: number | undefined;
     const timed = (final: WireBrainEvent, used: Live): WireBrainEvent => {
-      if (final.type !== "done") return final;
+      if (final.type !== "done" && final.type !== "error") return final;
       const s = used.proc.parser.stats;
       const measures: Omit<BrainTurnTimings, "warm"> = {
         initMs: since(started?.proc.initAt),
+        // A new process's wait for our tools, which Claude Code says it is ready only after.
+        ...(started?.proc.toolsList
+          ? { toolsListMs: since(started.proc.toolsList.at), toolsListWaitMs: started.proc.toolsList.ms }
+          : {}),
+        sentMs: since(sentAt),
         firstEventMs,
+        firstRequestMs: since(s.firstRequestAt),
         firstTokenMs: since(s.firstTokenAt),
         firstAssistantMs: since(s.firstAssistantAt),
+        warmMismatchAt: mismatchAt,
         retries: s.retries,
         retryDelayMs: s.retryDelayMs,
         thinkingBlocks: s.thinkingBlocks,
         thinkingChars: s.thinkingChars,
       };
       const kept = Object.entries(measures).filter(([, v]) => v !== undefined);
-      return { ...final, timings: { warm, ...(cold ? { cold } : {}), ...Object.fromEntries(kept) } };
+      const timings: BrainTurnTimings = { warm, ...(cold ? { cold } : {}), ...Object.fromEntries(kept) };
+      const evidence =
+        used.debugFile && debugFrom !== undefined && (final.type === "error" || slowTurn(timings))
+          ? turnEvidence(used.debugFile, debugFrom, startedAt)
+          : [];
+      return { ...final, timings: { ...timings, ...(evidence.length > 0 ? { evidence } : {}) } };
     };
     // A route on this sign-in stops first: two processes on one sign-in race on its refresh token. Kept right
     // before the process starts, since a route may begin during any await before it.
@@ -2831,10 +2945,9 @@ export class BrainManager {
     const system = typeof req.system === "string" ? req.system : "";
     // Only a turn that keeps its process is what the next warm start copies: a background turn's (a routine's) system
     // text and folder are its own, and a warm start guessed from them is thrown away by the conversation's turn.
-    if (!ctx.delegated && req.keepAlive !== false) {
-      this.systems.set(ctx.agent.id, system);
-      this.cwds.set(ctx.agent.id, cwd);
-      this.lastLaunch.set(ctx.agent.id, { req: launchOf(req), ctx, cwd });
+    if (req.keepAlive !== false) {
+      this.keepLastTurn(ctx.agent.id, req.account, system, cwd);
+      if (!ctx.delegated) this.lastLaunch.set(ctx.agent.id, { req: launchOf(req), ctx, cwd, at: Date.now() });
     }
     let live = this.live.get(key);
     const warmed = live?.warmed === true;
@@ -2844,6 +2957,7 @@ export class BrainManager {
       const guessed = live.guessed;
       live.guessed = undefined;
       if (guessed !== system) {
+        mismatchAt = firstDifference(guessed, system);
         this.drop(live, "warm_mismatch");
         rmSync(live.keptSystem, { force: true });
         live = undefined;
@@ -2878,7 +2992,11 @@ export class BrainManager {
     }
     if (live) {
       live.proc.parser.resetStats();
-      const out = await this.onLive(live, req, ctx);
+      // A process this turn started: its log from its first line, its start included.
+      if (live.debugFile) debugFrom = started === live ? 0 : debugLogMark(live.debugFile);
+      const out = await this.onLive(live, req, ctx, undefined, () => {
+        sentAt = Date.now();
+      });
       // A background turn (a routine's run): nothing stays alive for it afterwards, not even a process it found.
       if (!keepAlive) this.drop(live, "closed");
       if (out.final) return timed(out.final, live);
@@ -2899,7 +3017,19 @@ export class BrainManager {
       const resume = this.resumeFor(cwd, session, req, ctx, true);
       return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, line);
     }
-    return this.oneShot(key, session, cwd, req, ctx, sig, this.resumeFor(cwd, session, req, ctx), true);
+    // A background turn (a routine's) on a process of its own: timed like any other.
+    const resume = this.resumeFor(cwd, session, req, ctx);
+    cold = this.gone.get(key) ?? (resume ? "restart" : "new_session");
+    return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, "", undefined, {
+      started: (one) => {
+        started = one;
+        if (one.debugFile) debugFrom = 0;
+      },
+      sent: () => {
+        sentAt = Date.now();
+      },
+      timed,
+    });
   }
 
   /**
@@ -3031,6 +3161,8 @@ export class BrainManager {
     req: BrainTurnRequest,
     ctx: BrainTurnContext,
     stalledBefore?: StallInfo,
+    /** As the turn goes to its CLI, after the runner's own waits (a delegated CLI's bridge to the agent's worker). */
+    sent?: () => void,
   ): Promise<TurnOutcome> {
     live.busy = true;
     if (live.idleTimer) clearTimeout(live.idleTimer);
@@ -3039,6 +3171,8 @@ export class BrainManager {
     if (bridge) {
       bridge.runId = req.runId;
       bridge.runToken = typeof req.mcp?.token === "string" ? req.mcp.token : null;
+      // A delegated CLI's list goes through the agent's worker's bridge: asked here it would be a second, unused ask.
+      if (!live.bridged) this.opts.prefetchTools?.(live.id);
     }
     this.running.set(req.runId, live);
     // Usage goes to the account the turn thinks with, or to the computer's own sign-in.
@@ -3056,6 +3190,7 @@ export class BrainManager {
           ...(runToken && isRunToolToken(runToken) ? { serverToken: runToken } : {}),
         });
       }
+      sent?.();
       const prompt = turnPrompt(live, req);
       const lead = [told, stalledBefore ? stallNote(stalledBefore) : ""].filter(Boolean).join("\n\n");
       const out = await runTurnOnProcess(live.proc, lead ? `${lead}\n\n${prompt}` : prompt, {
@@ -3141,11 +3276,20 @@ export class BrainManager {
     earlier = "",
     /** This turn stalled before and is sent again: told so, and a second stall ends it. */
     stalledBefore?: StallInfo,
+    /** The turn's timings (`runTurn`'s `timed`), from the process that answers it. */
+    track?: {
+      started(live: Live): void;
+      sent(): void;
+      timed(final: WireBrainEvent, used: Live): WireBrainEvent;
+    },
   ): Promise<WireBrainEvent> {
     const live = await this.spawn(key, session, cwd, req, ctx, sig, false, resume);
-    const out = await this.onLive(live, req, ctx, stalledBefore);
+    track?.started(live);
+    const out = await this.onLive(live, req, ctx, stalledBefore, track?.sent);
+    // Before `drop`, which removes the debug log its evidence reads.
+    const final = out.final && track ? track.timed(out.final, live) : out.final;
     this.drop(live);
-    if (out.final) return out.final;
+    if (final) return final;
     if (out.stalled && !stalledBefore) {
       this.logStall(ctx, session, out.stalled, "resuming one-shot");
       return this.oneShot(
@@ -3159,6 +3303,7 @@ export class BrainManager {
         false,
         earlier,
         out.stalled,
+        track,
       );
     }
     // Stalled again on its resumed session: whatever hangs there would hang a third time.
@@ -3170,7 +3315,7 @@ export class BrainManager {
     const fast = Date.now() - live.proc.startedAt <= FAST_FAIL_MS;
     // Never into `--resume` on a delegated CLI: a transcript it doesn't own is what that answer may mean.
     if (mayRetryFlag && fast && WRONG_SESSION_FLAG.test(live.proc.stderr) && (resume || !ctx.delegated)) {
-      return this.oneShot(key, session, cwd, req, ctx, sig, !resume, false, earlier, stalledBefore);
+      return this.oneShot(key, session, cwd, req, ctx, sig, !resume, false, earlier, stalledBefore, track);
     }
     const said = live.proc.stderr.trim().split("\n").slice(-3).join(" ").trim();
     if (/not logged in|\/login/i.test(said)) {
@@ -3239,8 +3384,8 @@ export class BrainManager {
     );
     const system = typeof req.system === "string" ? req.system : "";
     const ranKey = ranKeyOf(req, session);
-    // A `chat` turn reads nothing of the folder, its CLAUDE.md included.
-    const withRepo = launch.settingSources === "" && mode !== "chat";
+    // A `chat` turn reads nothing of the folder, its CLAUDE.md included. No settings source loads the folder's.
+    const withRepo = launch.settingSources !== undefined && mode !== "chat";
     const keptSystem = this.keptSystemFile(ctx.agent.id, ranKey, cwd, withRepo);
     // Protocol 40: what holds for the conversation opens the session's first message instead (`turnPrompt`). The
     // checkout's instructions stay at the end of this text, under Claude Code's last cache breakpoint that sessions
@@ -3259,7 +3404,7 @@ export class BrainManager {
     const base: NodeJS.ProcessEnv = {
       ...process.env,
       ...(mode === "chat" ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : (ctx.secrets?.env ?? {})),
-      ...(launch.settingSources === undefined ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+      ...(launch.settingSources === "" ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } : {}),
     };
     const launched = delegated ? await delegated.launch(cwd) : null;
     // ADR 0041: the account's folder is this process's Claude Code home, and nothing else signs it in. Delegated: all
@@ -3333,29 +3478,41 @@ export class BrainManager {
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
     } else if (this.opts.mcp) {
       const token = newMcpToken();
+      const { command: runner, socketPath } = this.opts.mcp;
       mcpConfigFile = path.join(dir, "mcp.json");
-      writeFileSync(
-        mcpConfigFile,
-        JSON.stringify(
-          claudeMcpConfig({
-            command: this.opts.mcp.command,
-            taskId: id,
-            socketPath: this.opts.mcp.socketPath,
-            token,
-            cwd,
-            folders: [...new Set([cwd, ctx.folder])],
-            // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
-            alwaysLoad: false,
-            // A plan turn's prompts are answered on the computer (reads only), never asked of anyone.
-            profile: mode === "work" ? "work" : "plan",
-            ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
-            // Its own branches: a push there needs nobody (ADR 0053 §3).
-            branches,
-            ...(asks ? { asks } : {}),
-          }),
-        ),
-        { mode: 0o600 },
-      );
+      const config = claudeMcpConfig({
+        command: runner,
+        taskId: id,
+        socketPath,
+        token,
+        cwd,
+        folders: [...new Set([cwd, ctx.folder])],
+        // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
+        alwaysLoad: false,
+        // A plan turn's prompts are answered on the computer (reads only), never asked of anyone.
+        profile: mode === "work" ? "work" : "plan",
+        ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
+        // Its own branches: a push there needs nobody (ADR 0053 §3).
+        branches,
+        ...(asks ? { asks } : {}),
+      });
+      // The owner's servers the agent picked (ADR 0032, addendum 2026-12-02), in this config only: the launch keeps
+      // `--strict-mcp-config` and no settings source, so none of the owner's allow rules or hooks load, and each of
+      // their tools reaches our permission prompt.
+      const local =
+        mode === "work" && req.localMcp
+          ? localMcpEntries(req.localMcp, localMcpDefs(), ctx.localKeys ?? new Map(), (name) => {
+              const [command, ...args] = runner;
+              return {
+                type: "stdio",
+                command,
+                args: [...args, "mcp", "--relay-local", name, "--task", id],
+                env: { AGENTES_MCP_TOKEN: token, AGENTES_MCP_SOCKET: socketPath },
+              };
+            })
+          : null;
+      if (local) Object.assign(config.mcpServers, local.entries);
+      writeFileSync(mcpConfigFile, JSON.stringify(config), { mode: 0o600 });
       this.bridge.set(id, {
         token,
         agentId: ctx.agent.id,
@@ -3364,6 +3521,7 @@ export class BrainManager {
         runId: null,
         runToken: null,
         ...(ctx.secrets?.redact ? { redact: ctx.secrets.redact } : {}),
+        ...(local?.spawns.size ? { local: local.spawns } : {}),
       });
       // A permission prompt waits for a person (up to PERMISSION_WAIT_MS): our tool call may take that long.
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
@@ -3402,6 +3560,12 @@ export class BrainManager {
     const withPlugin = codeTurn && claudeAtLeast(this.opts.claudeVersion?.(), REPO_PLUGIN_MIN_CLAUDE);
     const repoPrint = withPlugin ? repoPluginPrint(cwd) : undefined;
     const plugin = withPlugin ? repoPlugin(cwd, path.join(dir, "repo"), fileMode) : null;
+    // Delegated: that CLI runs as the sign-in's user, who can't write in this folder, only in its own HOME in its room.
+    const debugHome = launched ? launched.env.HOME : dir;
+    const debugFile =
+      debugHome && claudeAtLeast(this.opts.claudeVersion?.(), DEBUG_LOG_MIN_CLAUDE)
+        ? path.join(debugHome, launched ? `debug-${id}.log` : "debug.log")
+        : undefined;
     const args = claudeBrainArgs({
       session,
       resume,
@@ -3414,6 +3578,7 @@ export class BrainManager {
       ...(addDirs.length ? { addDirs } : {}),
       ...(plugin ? { pluginDirs: [plugin] } : {}),
       ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
+      ...(debugFile ? { debugFile } : {}),
     });
     // Claimed before it starts: a CLI that dies in its first turn still left a transcript that is this agent's.
     if (delegated && !resume) claimSession(delegated.room, session, ctx.agent.id, String(req.account));
@@ -3448,6 +3613,7 @@ export class BrainManager {
       ranKey,
       keptSystem,
       dir,
+      ...(debugFile ? { debugFile } : {}),
       ...(bridged ? { bridged } : {}),
       cwd,
       repoInFirst:
@@ -3563,6 +3729,9 @@ export class BrainManager {
       if (left > 0) return this.checkIdle(live, left);
       this.log(`brain process ${live.key.split(":")[1]?.slice(0, 8) ?? ""} idle; closing`);
       this.drop(live, "idle");
+      // A ready one only went stale (its start took the folder's git status): another starts, room allowing.
+      const last = live.ready ? this.lastLaunch.get(live.agentId) : undefined;
+      if (last && Date.now() - last.at < READY_REFRESH_FOR_MS) this.startReady(live.agentId);
     }, waitMs);
     live.idleTimer.unref?.();
   }
@@ -3650,17 +3819,26 @@ export class BrainManager {
     this.bridge.delete(live.id);
     if (live.bridged) void live.bridged.to.bridge({ ...live.bridged.frame, token: null }).catch(() => undefined);
     this.keepCompacted(live);
-    // Its last turn just used the cache: kept for an hour from now.
-    try {
-      const now = Date.now() / 1000;
-      utimesSync(live.keptSystem, now, now);
-    } catch {
-      // nothing kept
+    // A warm start's guess no turn took (another conversation's text, maybe another person's): never the session's.
+    if (live.guessed !== undefined) rmSync(live.keptSystem, { force: true });
+    else {
+      // Its last turn just used the cache: kept for an hour from now.
+      try {
+        const now = Date.now() / 1000;
+        utimesSync(live.keptSystem, now, now);
+      } catch {
+        // nothing kept
+      }
     }
     // The process may still read its files while it exits.
     const cleanup = () => {
       rmSync(live.dir, { recursive: true, force: true });
       rmSync(brainTmpDir(live.id), { recursive: true, force: true });
+      try {
+        if (live.debugFile) rmSync(live.debugFile, { force: true });
+      } catch {
+        // A delegated CLI's log is in its sign-in user's folder, where that user may have left a folder: it stays.
+      }
     };
     if (live.proc.exited) cleanup();
     else live.proc.onExit(cleanup);

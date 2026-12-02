@@ -53,12 +53,13 @@ import {
   type VaultTypeRefusal,
 } from "@agenteschat/adapters/machine-protocol";
 import type { ControlBrowser, ControlBrowserDoing } from "@agenteschat/adapters/runner-control";
-import { SECRET_NAME } from "@agenteschat/adapters/secret-box";
+import { CODE_VALUE, SECRET_NAME } from "@agenteschat/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@agenteschat/adapters/vault/site";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
 import { BROWSER_WM_CLASS } from "./desktop-look";
 import type { DesktopSessions } from "./desktop-session";
+import { egressProxyChromeArgs } from "./egress-relay";
 import { RunnerError } from "./errors";
 import { processStartedAt } from "./exec";
 import {
@@ -99,6 +100,7 @@ import {
   VaultOpening,
   VaultRefusal,
   vaultFieldScript,
+  vaultFrameScript,
 } from "./vault";
 
 /**
@@ -709,6 +711,8 @@ export function chromeLaunchArgs(
   debuggingPort = 0,
   startPage?: string,
   privateNetwork = false,
+  /** ADR 0237: a borrowing computer's proxy flags (`egressProxyChromeArgs`). */
+  proxy: readonly string[] = [],
 ): string[] {
   const ua = headed ? null : chromeUserAgent(version, platform);
   return [
@@ -719,7 +723,8 @@ export function chromeLaunchArgs(
     `--user-data-dir=${profile}`,
     ...(ua ? [`--user-agent=${ua}`] : []),
     ...(lang ? [`--lang=${lang}`] : []),
-    ...(privateNetwork ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : []),
+    ...(privateNetwork && proxy.length === 0 ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : []),
+    ...proxy,
     ...(typeof page === "string" ? [startPage && page === "about:blank" ? pathToFileURL(startPage).href : page] : page),
   ];
 }
@@ -1681,7 +1686,7 @@ export interface BrowserManagerOptions {
   /** Sends a frame on the current connection; false when it is down. */
   send: (frame: RunnerFrame) => boolean;
   /** A secret delivered to the agent (ADR 0027), by name, with the one site it was sealed to, or null. */
-  secret: (agent: AgentScope, name: string) => Promise<{ value: string; site: string | null } | null>;
+  secret: (agent: AgentScope, name: string) => Promise<{ value: string; site: string | null; code?: true } | null>;
   /** The Vault's keys and redaction in this process (ADR 0144; default: the process's own, `runnerVault`). */
   vault?: RunnerVault;
   /** System mode: root preguards this UID's fixed CDP and stream listener ports. */
@@ -3308,6 +3313,7 @@ export class BrowserManager {
           this.opts.fixedPorts?.cdp ?? 0,
           startPage,
           this.opts.privateNetwork?.(),
+          egressProxyChromeArgs(),
         );
         try {
           const display = on && confinedChrome(exe) ? readableDisplay(on, session.folder) : on;
@@ -4094,7 +4100,9 @@ export class BrowserManager {
   /**
    * `agentes:type_secret [ref, NAME, site, ...moreRefs]`: types a secret delivered with `request_secret` into a
    * password or one-time-code field. The value goes to `agent-browser` on stdin (never on a command line) and never
-   * back. Protocol 45 (ADR 0144): with more refs, a code goes one character per field, in order (`typeCode`).
+   * back. Protocol 45 (ADR 0144): with more refs, a code goes one character per field, in order (`typeCode`). A
+   * secret asked as a code also goes whole into one text, tel or number field (`typeCode`'s checks): sign-in pages
+   * often render a code field as one plain text input. A password never does.
    */
   private async typeSecret(
     agent: AgentScope,
@@ -4161,6 +4169,10 @@ export class BrowserManager {
     const type = await attr("type");
     const autocomplete = type === "password" ? "" : await attr("autocomplete");
     if (type !== "password" && !/\b(current-password|new-password|one-time-code)\b/.test(autocomplete)) {
+      // `code` rides outside the AAD, so it isn't trusted alone: only a value shaped like the card's code goes here.
+      if (held.code && CODE_VALUE.test(value)) {
+        return this.typeCode(actor, session, name, value, refs, site, timeoutMs, signal);
+      }
       return {
         success: false,
         data: null,
@@ -4203,7 +4215,7 @@ export class BrowserManager {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<BrowserAnswer> {
-    const chars = Array.from(value);
+    const chars = refs.length === 1 ? [value] : Array.from(value);
     if (chars.length !== refs.length) {
       return {
         success: false,
@@ -4295,9 +4307,15 @@ export class BrowserManager {
     const guard = await this.guardBeforeTyping(session, value);
     if (!guard) return refused("unguarded", UNGUARDED);
     const result = await this.fillChecked(session, [{ ref, text: value }], want, timeoutMs, signal);
+    // The top frame saw the frame the field is in: checked and typed in that frame itself.
+    const framed = !result.ok && result.verdict === "in_frame" ? await this.fillInFrame(session, want, value) : null;
+    if (framed === "typed") {
+      this.typed(session, actor, VAULT_PASSWORD, value);
+      return { success: true, data: { typed: "vault", into: ref, origin: top } };
+    }
     if (!result.ok) {
       guard.release();
-      switch (result.verdict) {
+      switch (framed ?? result.verdict) {
         case "wrong_site":
           return refused(
             "wrong_site",
@@ -4306,7 +4324,7 @@ export class BrowserManager {
         case "in_frame":
           return refused(
             "in_frame",
-            `${ref} is inside an embedded frame, where a Vault login isn't typed. It wasn't typed.`,
+            `${ref} is inside an embedded frame where its field couldn't be checked. It wasn't typed.`,
           );
         case "not_password_field":
         case "not_code_field":
@@ -4322,6 +4340,30 @@ export class BrowserManager {
     }
     this.typed(session, actor, VAULT_PASSWORD, value);
     return { success: true, data: { typed: "vault", into: ref, origin: top } };
+  }
+
+  /**
+   * A Vault login for a field inside a frame (`vaultFrameScript`), once `ref` has the focus: the frame whose focused
+   * element is a field is found through this Chrome's DevTools (the one that holds the focus, when several have one),
+   * checked there by the same rule and typed there. `typed`, or the verdict that refused it; null when no single frame
+   * has a focused field, or this Chrome has no DevTools socket of ours.
+   */
+  private async fillInFrame(
+    session: Session,
+    want: VaultFieldWant,
+    value: string,
+  ): Promise<VaultFieldVerdict | "typed" | null> {
+    const counter = session.chrome ? this.counters.get(session.chrome) : undefined;
+    if (!counter) return null;
+    const found = (await counter.eachFrame(vaultFrameScript(want))).filter((f) => isRecord(f.value));
+    const focused = found.filter((f) => isRecord(f.value) && f.value.focus === true);
+    const [one, other] = focused.length > 0 ? focused : found;
+    if (!one || other) return null;
+    const asked = isRecord(one.value) ? fieldRefusalOf(`${FIELD_REFUSAL_MARK}${String(one.value.refusal)}`) : null;
+    if (asked) return asked;
+    const done = await counter.inFrame(one.at, vaultFrameScript(want, value));
+    if (!isRecord(done)) return null;
+    return done.typed === true ? "typed" : fieldRefusalOf(`${FIELD_REFUSAL_MARK}${String(done.refusal)}`);
   }
 
   /**

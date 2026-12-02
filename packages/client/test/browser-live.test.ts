@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { TFunction } from "i18next";
 import {
   BROWSER_DRAG_FLUSH_MS,
   BROWSER_FPS,
@@ -19,14 +18,12 @@ import {
   fitFrame,
   frameMetadata,
   framePoint,
-  handoffFuse,
-  handoffTimeLeft,
-  handoffWantsWords,
   inputProblem,
   jpegSize,
   keyboardEvents,
   keyEvents,
   modifiersOf,
+  noteLooksSecret,
   pagePoint,
   parseBrowserLiveMessage,
   parseBrowserPointer,
@@ -515,15 +512,6 @@ describe("agent browser requests (ADR 0040)", () => {
     expect(browserHandoffOf(null)).toBeNull();
   });
 
-  test("time left and the fuse", () => {
-    const now = new Date("2026-10-19T10:05:00.000Z").getTime();
-    const t = ((key: string, o?: { count?: number }) => `${o?.count} ${key}`) as unknown as TFunction;
-    expect(handoffTimeLeft(t, base, now)).toBe("5 format.inMinutes");
-    expect(handoffFuse(base, now)).toBeCloseTo(0.5);
-    expect(handoffTimeLeft(t, { expiresAt: null }, now)).toBeNull();
-    expect(handoffTimeLeft(t, base, now + 6 * 60_000)).toBeNull();
-  });
-
   test("the watching log keeps the browser calls only", () => {
     expect(
       browserSteps([
@@ -914,18 +902,21 @@ describe("the frame's real size", () => {
   });
 });
 
-describe("handoffWantsWords", () => {
-  test("a request that asks the person something, or to tell it something, opens the hand back with its note", () => {
-    const ask = (instructions: string) => handoffWantsWords({ kind: "ask", instructions });
-    expect(ask("Entrar no painel com a conta de teste")).toBe(false);
-    expect(ask("Faça login no Stripe. Qual plano aparece?")).toBe(true);
-    expect(ask("Entre no banco e me diga o saldo")).toBe(true);
-    expect(ask("Sign in and let me know which plan shows")).toBe(true);
-    expect(ask("Inicia sesión y dime el código")).toBe(true);
-    expect(ask("ログインしてください。どのプランですか？")).toBe(true);
-    // The person's own take over asked nothing.
-    expect(handoffWantsWords({ kind: "takeover", instructions: "Qual?" })).toBe(false);
-    expect(handoffWantsWords(null)).toBe(false);
+describe("noteLooksSecret", () => {
+  test("a hand-back note shaped like a one-time code or a password, not words or an address", () => {
+    for (const secret of ["482913", "4829 13", "482-913", "A1B2C3", "Hunter2!x", "s3nh@forte"])
+      expect(noteLooksSecret(secret)).toBe(true);
+    for (const words of [
+      "",
+      "Pronto",
+      "Obrigado!",
+      "coloquei o código 482913",
+      "123",
+      "12345678901",
+      "https://example.com/a1",
+      "ana1@example.com",
+    ])
+      expect(noteLooksSecret(words)).toBe(false);
   });
 });
 

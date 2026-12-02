@@ -46,8 +46,19 @@ export interface MachinePlanUsage {
  * its desktops and its terminal (protocol 18), and the agents' use of their desktops (protocol 21).
  */
 export interface MachineExecutors {
-  /** `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). */
-  claude?: { version: string; loggedIn?: boolean; authMethod?: string; plan?: string };
+  /**
+   * `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). `outSince`: the server's
+   * stamp of when it was first reported signed out (`stampSignOuts`), while it stays so.
+   */
+  claude?: {
+    version: string;
+    loggedIn?: boolean;
+    authMethod?: string;
+    plan?: string;
+    outSince?: string;
+    /** The owner's user-scope MCP servers, names only (runner protocol 100, ADR 0032 addendum 2026-12-02). */
+    mcpServers?: { name: string; type: "stdio" | "http" | "sse"; needs?: string[] }[];
+  };
   /**
    * `path`: the copy its runner starts, the newest it found. `loggedIn`/`authMethod`/`plan`: its own sign-in as its
    * app-server's `account/read` says (`chatgpt` with its plan, `api_key`, `provider`), else `codex login status` on a
@@ -61,6 +72,8 @@ export interface MachineExecutors {
     authMethod?: string;
     plan?: string;
     sandbox?: "mxc" | "unelevated" | "none";
+    /** As Claude Code's. */
+    outSince?: string;
   };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };
@@ -103,6 +116,8 @@ export interface MachineExecutors {
   terminal?: { available: boolean; reason?: string; code?: string };
   /** `hello.desktopUse` (ADR 0062): whether agents can use their desktops there; absent = not reported. */
   desktopUse?: { available: boolean; reason?: string; code?: string };
+  /** `hello.apps` (ADR 0258): whether agents can use the person's apps there; absent = not reported. */
+  apps?: { available: boolean; reason?: string; code?: string };
   /** `hello.mode` (ADR 0058 §10): each agent works as its own OS user; absent = all as the runner's user. */
   mode?: "system";
   /** `hello.windowsBuild` (runner protocol 80): a Windows computer's build (`10.0.19045`); absent elsewhere or older. */
@@ -134,6 +149,11 @@ export interface MachineExecutors {
   authEgressGroup?: true;
   /** `hello.app` (protocol 87): the agentes.chat app runs its runner; absent: from the terminal, or an older runner. */
   app?: true;
+  /**
+   * `hello.permissions` and `permissions.changed`: the OS permissions its agents' work waits on there (macOS's Full
+   * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.
+   */
+  permissions?: { permission: string; trigger: string; agentId?: string; since: string }[];
   /** `hello.toolchains` (bring your own devices): what it can build and drive phones with, by tool, its version. */
   toolchains?: Record<string, string>;
   /** The usage of the computer's own sign-ins (protocol 19), by brain; kept across reconnects. */
@@ -149,6 +169,25 @@ export interface MachineExecutors {
   detectedAt?: string;
 }
 
+/** What we do to the workspace's own computer (`PUT …/maintenance`), worded by the apps (ADR 0257). */
+export const MAINTENANCE_KINDS = ["moving", "restarting", "updating", "converting", "host_maintenance"] as const;
+export type MaintenanceKind = (typeof MAINTENANCE_KINDS)[number];
+/**
+ * Why, or which step, as a code the apps word: a move's `copying` (it works, maybe slower) or `handover` (away for a
+ * minute or two), a restart's `unresponsive` (it stopped answering, so we restarted it).
+ */
+export const MAINTENANCE_DETAILS = ["copying", "handover", "unresponsive"] as const;
+export type MaintenanceDetail = (typeof MAINTENANCE_DETAILS)[number];
+
+export interface MachineMaintenanceRecord {
+  kind: MaintenanceKind;
+  /** ISO: when this kind of work began (kept while the operator says the same kind again). */
+  since: string;
+  /** ISO: when it should be back or done, as the operator expects; null: unknown. */
+  eta: string | null;
+  detail: MaintenanceDetail | null;
+}
+
 /** A computer's size as its runner reported it (protocol 22), the same shape as `MachineSize` in the protocol. */
 export interface MachineSizeRecord {
   cpus: number;
@@ -159,6 +198,11 @@ export interface MachineSizeRecord {
   maxTasks?: number;
   /** Protocol 78: about how many more tasks fit now, where memory is read (`TaskRoomReport` in the protocol). */
   room?: { more: number; freeGb: number; cpuBusy: boolean; pushHarder: boolean };
+  /** The processor's and the system's names (`MachineSize.cpuModel`, `system`); absent from an older runner. */
+  cpuModel?: string;
+  system?: string;
+  /** Physical cores (`MachineSize.cores`); `cpus` counts logical CPUs. Absent from an older runner and Windows. */
+  cores?: number;
 }
 
 /** How busy a computer got over the last day (protocol 22: `MachineLoad` in the protocol), and when it said so. */
@@ -331,10 +375,22 @@ export const machines = pgTable(
     /** When it was last turned on or picked: the newest online one carries the traffic. Null: since it was paired. */
     egressShareAt: timestamp({ withTimezone: true }),
     /**
-     * The workspace's own computer (`managed`): the lent computer that carried its last connection, and when (written
-     * at most once a minute per server process). The apps say whose internet it uses while that is recent.
+     * With `egressShare` on: the workspace's agents use only this computer's internet (ADR 0237, amendment
+     * 2026-11-27 c), their AI calls included, and never their usual way. Offline, they have no internet until it is
+     * back. Only whoever connected it turns it on.
      */
-    egressVia: jsonb().$type<{ machineId: string; at: string }>(),
+    egressOnly: boolean().notNull().default(false),
+    /**
+     * A computer that borrows (`borrowsInternet`): the lent computer that carried its last connection, and when (written
+     * at most once a minute per server process). The apps say whose internet it uses while that is recent. `since`:
+     * when that computer began carrying them (absent on rows written before it was kept).
+     */
+    egressVia: jsonb().$type<{ machineId: string; at: string; since?: string | null }>(),
+    /**
+     * A lending computer (`connected`): when it last carried a lent connection, whoever borrowed (written at most once
+     * a minute per server process). Its page says "In use now" while that is recent.
+     */
+    egressLentAt: timestamp({ withTimezone: true }),
     /** Last known; trust it only with a recent `last_seen_at` (a replica may have died). */
     online: boolean().notNull().default(false),
     /** The server process holding its socket. */
@@ -359,10 +415,12 @@ export const machines = pgTable(
      */
     egressWaitingAt: timestamp({ withTimezone: true }),
     /**
-     * The operator says the workspace's own computer is moving to another server (`PUT …/moving`): while it is away
-     * the apps say so instead of offline, for at most `MOVING_SHOWN_MS`. Null: not moving.
+     * When the operator last said what it does to the workspace's own computer (`PUT …/maintenance`, or `PUT …/moving`
+     * from before kinds, hence the name): the apps say that instead of offline (`shownMaintenance`). Null: nothing.
      */
     movingAt: timestamp({ withTimezone: true }),
+    /** What it does, as last said (`PUT …/maintenance`); null with `moving_at` set: a move told by `PUT …/moving`. */
+    maintenance: jsonb().$type<MachineMaintenanceRecord>(),
     /** Last time a run or a person wanted this computer (written at most every 30 s per server process). */
     wantedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -376,6 +434,39 @@ export const machines = pgTable(
     // managed computer again, brings the same row back.
     uniqueIndex("machines_host_org").on(t.orgId).where(sql`${t.kind} = 'host'`),
     uniqueIndex("machines_managed_org").on(t.orgId).where(sql`${t.kind} = 'managed'`),
+  ],
+);
+
+/**
+ * A proxy a workspace chose for its agents' web traffic (ADR 0262): the workspace's (`machine_id` null), which every
+ * computer of it uses, or one computer's, which wins there. It comes before a lent internet (ADR 0237) and the usual
+ * way out, and never falls back to them. The whole address, user and password included, is sealed (envelope
+ * encryption, as connections are); only its scheme, host and port are kept in the clear, for the apps.
+ */
+export const agentProxies = pgTable(
+  "agent_proxies",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    machineId: uuid().references(() => machines.id, { onDelete: "cascade" }),
+    scheme: text({ enum: ["http", "https", "socks5"] }).notNull(),
+    host: text().notNull(),
+    port: integer().notNull(),
+    /** It carries a user and password (in the sealed address). */
+    hasAuth: boolean().notNull().default(false),
+    secretCiphertext: text().notNull(),
+    wrappedDataKey: text().notNull(),
+    kekId: text().notNull(),
+    createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agent_proxies_org_workspace").on(t.orgId).where(sql`${t.machineId} is null`),
+    uniqueIndex("agent_proxies_machine").on(t.machineId).where(sql`${t.machineId} is not null`),
+    check("agent_proxies_port", sql`${t.port} between 1 and 65535`),
   ],
 );
 
@@ -566,6 +657,8 @@ export const machineDeviceCodes = pgTable(
     os: text().notNull().default("other"),
     arch: text().notNull().default(""),
     hostname: text().notNull().default(""),
+    /** Its maker's model as the runner read it ("MacBook Pro"); empty from older runners. Names it on confirm. */
+    model: text().notNull().default(""),
     runnerVersion: text().notNull().default(""),
     /** Optional extras a runner may send (copied to the machine row). */
     protocol: integer(),

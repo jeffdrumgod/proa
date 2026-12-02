@@ -121,8 +121,11 @@ export interface ComposerWorking {
 export interface ComposerVoice {
   /** Where this recording would go: when it changes, one under way is dropped. */
   scope: string;
-  /** Asked before the microphone opens: false stops there (the app says why). */
-  allowed?: () => Promise<boolean>;
+  /**
+   * Asked before the microphone opens: false stops there (the app says why). `"tap"`: the app asked the person first
+   * (a dialog), so a press held meanwhile records hands free instead of ending with its release.
+   */
+  allowed?: () => Promise<boolean | "tap">;
   onTake: (take: VoiceTake) => void;
   onNotice: (notice: VoiceNotice) => void;
   /** Each second it records, never while starting or paused: the others see "gravando áudio…". */
@@ -183,6 +186,8 @@ export interface ComposerProps {
   textareaRef?: React.Ref<HTMLTextAreaElement>;
   /** Esc in the box means something here (stopping an agent): a panel beside it doesn't close on it. */
   keepsEsc?: boolean;
+  /** The text box took the focus. */
+  onFocus?: () => void;
   /** "@" autocomplete (combobox pattern on the text box). */
   mentions?: ComposerMentions;
   /** "/" at the start of the box opens these commands (same combobox). */
@@ -605,6 +610,7 @@ export function Composer({
   className,
   textareaRef,
   keepsEsc,
+  onFocus,
   mentions,
   commands,
   links,
@@ -641,7 +647,7 @@ export function Composer({
   const { discard } = rec;
   const scope = voice?.scope;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `scope` is why it runs
-  useEffect(() => () => discard(false), [scope, discard]);
+  useEffect(() => () => discard(), [scope, discard]);
   const box = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -1021,7 +1027,7 @@ export function Composer({
             size="sm"
             className="ac-composer__voice-trash"
             onClick={() => {
-              rec.discard(true);
+              rec.discard();
               ref.current?.focus();
             }}
           >
@@ -1063,7 +1069,7 @@ export function Composer({
           icon="trash"
           className="ac-composer__voice-trash"
           aria-label={voice.labels.discard}
-          onClick={() => rec.discard(true)}
+          onClick={() => rec.discard()}
         />
       </div>
     );
@@ -1091,6 +1097,7 @@ export function Composer({
       }}
       onFocus={(e) => {
         setInField(true);
+        onFocus?.();
         notePicked(e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);
       }}
       // To the formatting bar (the Tab key): the selection is still what it formats.

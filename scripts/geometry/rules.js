@@ -707,7 +707,16 @@
               const pulled = [kids[i], kids[j]].some(
                 (k) => parseFloat(style(k).marginTop) < 0 || parseFloat(style(k).marginLeft) < 0,
               );
-              if (ox > 2 && oy > 2 && !pulled)
+              // Two placed in the same cell of a grid are a stack on purpose (a deck of cards, layers): one covers the other.
+              const a1 = style(kids[i]);
+              const b1 = style(kids[j]);
+              const stacked =
+                s.display.includes("grid") &&
+                a1.gridRowStart !== "auto" &&
+                a1.gridColumnStart !== "auto" &&
+                a1.gridRowStart === b1.gridRowStart &&
+                a1.gridColumnStart === b1.gridColumnStart;
+              if (ox > 2 && oy > 2 && !pulled && !stacked)
                 out.push({
                   rule: "overlap",
                   node: kids[i],
@@ -886,12 +895,13 @@
     },
     /**
      * A side pane (`.thread-panel`: a thread, search, an agent's page, a task's conversation, Auditoria's details) on a
-     * desktop window floats 10px in from the window's top, right and bottom, never touching its left, over a scrim
-     * (the element right before it) that covers the whole window, the sidebar included. Phones take the whole screen.
+     * desktop window floats 8px in from the window's top (the sheet's top line), right and bottom, never touching its
+     * left, over a scrim (the element right before it) that covers the whole window, the sidebar included. Phones take
+     * the whole screen.
      */
     floating(out) {
       if (innerWidth < DESKTOP_MIN) return;
-      const GAP = 10;
+      const GAP = 8;
       // An inline position is a test's own stand-in for a narrow window, not the app's layout. A live file's docked
       // conversation is a column of the work area beside the file's page, with no scrim, never over it (ADR 0199).
       for (const pane of document.querySelectorAll(".thread-panel:not([style], .lf-talk)")) {
@@ -2167,8 +2177,8 @@
       }
     },
     /**
-     * Buttons side by side stand 8 apart (rule 8): two plated ones, or two icon buttons' plates (a glyph's plate is its
-     * box less its air, `.ac-btn--glyph`), in a row of actions (`.ac-acts`) too. A ghost with words reads by its words
+     * Buttons side by side stand 8 apart (rule 8): two plated ones, or two icon buttons' plates (each its whole box, a
+     * glyph's too: `.ac-btn--glyph`), in a row of actions (`.ac-acts`) too. A ghost with words reads by its words
      * (`.ac-acts`), and the parts of one
      * control (a split button, a segmented control, a token's ×, an event pill's actions, a message's bar) are drawn
      * as one, and so are the strips of format toggles (the composer's and the wiki editor's) and the composer's own
@@ -2394,8 +2404,8 @@
       }
     },
     /**
-     * A day's column of the calendar: no item covers another. A stack of routine runs and a meeting that meet sit side
-     * by side, and a stack stops before the next item (`runStacks`, `layoutDay`). A meeting reaches down its slot (its
+     * A day's column of the calendar: no item covers another. A reminder and a meeting that meet sit side by side
+     * (`layoutDay`). A meeting reaches down its slot (its
      * `min-height`): what a wrapped title draws past it, the page measures and lays out again (`TimeGrid`'s heights),
      * which a captured screen never ran, so only the slots are held here.
      */
@@ -2406,7 +2416,7 @@
         return { left: r.left, right: r.right, top: r.top, bottom: planned > 0 ? r.top + planned : r.bottom };
       };
       for (const col of document.body.querySelectorAll(".cal-week__col")) {
-        const items = [...col.querySelectorAll(":scope > .cal-chip--block, :scope > .cal-week__runs")].filter(seen);
+        const items = [...col.querySelectorAll(":scope > .cal-chip--block, :scope > .cal-week__moment")].filter(seen);
         for (const [i, a] of items.entries()) {
           const ra = slot(a);
           for (const b of items.slice(i + 1)) {

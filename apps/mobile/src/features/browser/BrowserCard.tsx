@@ -5,7 +5,6 @@ import {
   browserSiteUrl,
   browserSteps,
   type DesktopViewState,
-  handoffFuse,
   isOpenHandoff,
   type LiveRun,
   profileLiveKey,
@@ -19,6 +18,7 @@ import {
   useMachines,
 } from "@agenteschat/client";
 import { browserCardLine, hostAndPath, titleKind } from "@agenteschat/client/lib/browser-card";
+import { LEGACY_MOVE, maintenanceNamed, maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { lowerFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@agenteschat/client/lib/machines";
@@ -35,13 +35,13 @@ import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
 import { Sky } from "@/sky/Sky";
 import {
   Button,
-  Fuse,
   Glass,
   Icon,
   IconButton,
   InkOrbit,
   PixelOrbit,
   PressScale,
+  RADIUS,
   Text,
   TOUCH,
   useReducedMotion,
@@ -55,7 +55,7 @@ import { DEFAULT_DESKTOP } from "../computer/screen-view";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { ReportProblemButton } from "../report/ReportProblemButton";
 import { withAgentFaces } from "../shared/Face";
-import { useColors, useEdition, useNow, useOrgId, useWhen } from "../shared/hooks";
+import { useColors, useEdition, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { successHaptic, useSurface } from "../shared/parts";
 import { framesWanted, pageGapKey, pageNoteOf, skyBehind, stepIcon, stepText, waitsForPage } from "./logic";
@@ -144,7 +144,6 @@ export const BrowserCard = memo(function BrowserCard({
   const seat = useSeat(agentId);
   // The Cloud's computer is always on: when it doesn't answer, it says so.
   const cloud = useEdition() === "cloud";
-  const now = useNow(15_000);
   const actions = useBrowserHandoffActions(orgId);
   const profileActions = useBrowserProfileMutations(orgId);
   const chat = !surface;
@@ -204,7 +203,7 @@ export const BrowserCard = memo(function BrowserCard({
   const away = live.unavailable === "offline";
   const machines = useMachines(orgId, offHere || away);
   const profileMachine = offHere ? machines.data?.find((m) => m.id === profile?.machineId) : undefined;
-  // Its computer away moving to another server: said so, never that it isn't answering.
+  // Its computer away for what we do to it (a move, a restart…): said so, never that it isn't answering.
   const moving = away
     ? machines.data?.find((m) => (profile ? m.id === profile.machineId : m.agents.some((a) => a.id === agentId)))
     : undefined;
@@ -296,7 +295,10 @@ export const BrowserCard = memo(function BrowserCard({
       setTaking(false);
     }
   };
-  const finishing = useFinishHandoff(handoff, name, doneLabel);
+  const pageTyping = browserTyping(live.sendInput, () =>
+    toast({ title: t("desktop.clipboard.tooLong", grammar), icon: "x" }),
+  );
+  const finishing = useFinishHandoff(handoff, name, doneLabel, undefined, profile ? undefined : pageTyping.onText);
   const couldnt = finishing.couldnt;
   // A profile's control has no task to report on: Hand back just hands it back.
   const handBack = () => {
@@ -343,7 +345,7 @@ export const BrowserCard = memo(function BrowserCard({
         ? // The card's top (or the full view's head) says who is in control; the page only why it hides.
           t("browser.inCard.hiddenHelp", grammar)
         : note.say === "offline" && moving?.moving
-          ? t("machines.moving.named", { computer: moving.name })
+          ? maintenanceNamed(t, maintenanceOf(moving) ?? LEGACY_MOVE, moving.name)
           : t(pageGapKey(note.say, g, cloud), { name });
   const coverHelp =
     note.say === "starting"
@@ -425,11 +427,14 @@ export const BrowserCard = memo(function BrowserCard({
       }
     />
   );
-  const typing = (
-    <TypeBar
-      {...browserTyping(live.sendInput, () => toast({ title: t("desktop.clipboard.tooLong", grammar), icon: "x" }))}
-    />
-  );
+  const typing = <TypeBar {...pageTyping} />;
+  // Codes and passwords go in the page, not in a note nor the chat.
+  const typeHint =
+    handoff?.kind === "ask" && !profile ? (
+      <Text variant="footnote" tone="muted">
+        {t("browser.inCard.typeHint")}
+      </Text>
+    ) : null;
 
   if (chat) {
     // The agent's own request is open and mine: its card (under the request) is the control, not this one.
@@ -696,6 +701,7 @@ export const BrowserCard = memo(function BrowserCard({
           {mine ? (
             <View style={styles.control}>
               {typing}
+              {typeHint}
               {/* The way back to the agent, as the web's: a word for it, Give up on a request, the main one last. */}
               <View style={styles.back}>
                 {profile ? null : (
@@ -796,6 +802,7 @@ export const BrowserCard = memo(function BrowserCard({
         <View style={styles.control}>
           {goShown ? address : null}
           {typing}
+          {typeHint}
           {/* A profile goes back to its agents, not to one. A take over asked for nothing: it only hands back. */}
           <View style={styles.surfaceWays}>
             {profile ? null : (
@@ -830,9 +837,6 @@ export const BrowserCard = memo(function BrowserCard({
             </View>
           ))}
         </View>
-      ) : null}
-      {waiting && handoff?.expiresAt ? (
-        <Fuse color={color} remaining={handoffFuse(handoff, now)} style={styles.fuse} />
       ) : null}
     </View>
   );
@@ -887,9 +891,10 @@ const styles = StyleSheet.create({
   // the frame's (the inner box clips it).
   framePage: { aspectRatio: 16 / 10, overflow: "hidden" },
   screenRoom: { aspectRatio: DEFAULT_DESKTOP.width / DEFAULT_DESKTOP.height },
-  // Over the page's top right, on glass: the toolbar's buttons, each a finger's 44 by its reach.
-  over: { position: "absolute", top: 8, right: 8, borderRadius: 12 },
-  overIn: { flexDirection: "row", alignItems: "center", gap: 4, padding: 4, borderRadius: 12 },
+  // Over the page's top right, on glass: the toolbar's buttons, each a finger's 44 by its reach. A capsule around the
+  // capsule buttons, 4 out from them, so its ends follow theirs (the computer's dock, `AgentScreen`'s `dockGlass`).
+  over: { position: "absolute", top: 8, right: 8, borderRadius: RADIUS.full },
+  overIn: { flexDirection: "row", alignItems: "center", gap: 4, padding: 4, borderRadius: RADIUS.full },
   histRoom: { position: "absolute", top: 8, right: 8, bottom: 8, left: 8, alignItems: "flex-end" },
   hist: { width: "100%", maxWidth: 300, maxHeight: "100%", borderRadius: 14 },
   histIn: { flexShrink: 1, borderRadius: 14 },
@@ -924,7 +929,6 @@ const styles = StyleSheet.create({
   surfaceWays: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16 },
   log: { paddingHorizontal: 12, paddingVertical: 6 },
   step: { flexDirection: "row", alignItems: "center", paddingVertical: 6 },
-  fuse: { marginTop: 0 },
   // ── Both ──
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },

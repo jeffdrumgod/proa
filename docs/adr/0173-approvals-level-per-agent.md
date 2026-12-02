@@ -178,7 +178,9 @@ Consequences of the amendment:
   run. A workspace's "every command asks" switch (sandbox settings) is no longer the only way to get that.
 - Still unasked at `always`, each stated because it is not closed: a mission's turns and tasks, which follow the
   mission's own command setting. A Claude Code turn that loads the computer owner's own settings and MCP servers
-  (`personalMcp`), where a rule in the owner's settings can allow a command before our prompt sees it. A
+  (`personalMcp`), where a rule in the owner's settings can allow a command before our prompt sees it: *corrected
+  2026-12-02*, only on runners before protocol 100. From 100 on the turn loads the picked servers into its own config
+  and none of the owner's settings, and each of their tools asks by this level (ADR 0032, addendum 2026-12-02). A
   background task started with `start_task` runs under its own rules once its start was approved. What speaks in
   the run's own conversation and the run's own bookkeeping (item 6).
 - A kept "Aprovar sempre" rule now covers runs that outside text feeds (a routine reading mail, a webhook, and
@@ -223,3 +225,36 @@ Consequences:
   choice. Widening who sets an agent's level is a separate decision.
 - Desfazer after "Para todos os agentes" sets the workspace's level back and saves each cleared own choice again,
   one request per agent that had one.
+
+## Addendum 2026-11-26: changing it from the chat
+
+People say it in words ("pode aprovar tudo daqui pra frente", "always ask me first") and were sent to Settings. An
+agent now proposes the change where it was asked, as a card a person confirms. What each level means is unchanged.
+
+1. **Two catalog actions** (`workspace-actions.ts`), both `mode: "card"`: nothing applies at once, even for an owner
+   asking in their own words, because the level decides how much every agent acts unasked.
+   - `set_approvals_level`: the workspace's level (`setWorkspaceApprovalsLevel`), `every_agent` for "Para todos os
+     agentes do workspace". Needs `administrator`, as the screen. Desfazer puts back the workspace's level and each
+     own choice "every agent" cleared.
+   - `set_agent_approvals_level`: one agent's own choice, or `workspace` to follow the workspace again (`updateAgent`).
+     Needs `manage_agents`, as the agent's page.
+2. **Who proposes it.** The right hand through `workspace_action`. Every agent through `request_settings_change`
+   (its own level) and an agent that may set the team up through `propose_settings_change` (a teammate's), with the
+   field `approvals`: that field never becomes a settings row (ADR 0219 would review and apply it with nobody asked),
+   it posts the same confirm card beside the settings card.
+3. **Only the person's own words** (ADR 0250). The card is posted only when the run answers the person's own typed
+   message and read nothing anyone else wrote (`ownWords`). A relayed request (a token, an AI app, a bridged chat)
+   gets `relayedRefusal`. Text an agent read can't put this card in front of a person.
+   Amended 2026-11-28: the conversation before the person's message no longer counts (`ownWords(ctx, false)`). Once
+   one agent reply relayed outside content, every later reply carried the mark too, so the person's plain request in
+   their own DM was refused for good. The card still needs their click, the trigger must be their own typed message,
+   and what the run itself reads from outside, or anyone else writing into it, still refuses it.
+4. **Who confirms it** is the person's role: who holds the key sees Aplicar; anyone else sends it to whoever does
+   ("Pedir a quem pode"), whose click applies it as them.
+5. **The card** names the level by its title on the agent's page ("Nunca perguntar") and says under it what the level
+   means, in the same line as its choice there (`approvalsLevel.{level}.text`). Web and phone render it as every
+   catalog card.
+
+The other settings people ask for in words already had a way: who may use a computer (`set_permission_holders`, the
+computers row), an agent's model and AI account (`propose_settings_change`), a routine on or off (`update_routine`
+`active`), their own notifications (`set_notifications`).

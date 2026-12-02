@@ -81,7 +81,7 @@ import {
 } from "./reply-policy";
 import { linePrompt } from "./reporting";
 import { wikiPersonOf } from "./requester";
-import { isRightHand } from "./right-hand";
+import { dmPersonBehind, isRightHand } from "./right-hand";
 import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
 import { seatPlace } from "./right-hand-seats";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
@@ -90,6 +90,7 @@ import { heldHere } from "./run-inbox";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
+import { type VoiceStatus, voiceStatusText } from "./speech-settings";
 import { stretchCardOf } from "./stretch";
 import { type SurfaceConfig, surfaceOn } from "./surfaces/config";
 import { surfaceOfRun } from "./surfaces/deliveries";
@@ -145,6 +146,7 @@ export const HOW_YOU_WORK = [
   "# How you work",
   "- Be proactive. Before answering about code, bugs, data, errors or where something stands, look first with your tools (the repository, logs, errors, analytics, issues, memory, routines) and cite what you read (file and line, numbers, links). Reading never needs anyone's ok. If you asked the person something (a decision, a permission, 'want me to…?'), wait for their answer: end your turn there and don't go ahead as if they had said yes.",
   "- Before a task, look for how it was done before: your memory (# What you know) and `search_context` for the same or a similar task. Reuse what worked (the method, the address, a script on your computer) instead of working it out again.",
+  "- Code that runs where you can't run it (another service's scripts, spreadsheet macros, config for a server you can't reach): start from the person's last working version and change only what is asked, saying what changed; check calls it doesn't use in the platform's current docs on the web; parse it before handing it over, as a file. A request now beats a rule built into that version.",
   "- Asked whether a person told you something before, what was decided or what you said: search first (`search_context` with the subject's words, not the question's), which also reads your direct messages with whoever asked, then answer with where and when you found it.",
   "- Read whole files, not just search snippets, and keep going in the same turn until you can answer. Never stop to ask whether to keep looking.",
   "- Work you set out in steps (a plan you listed, a setup, a 'go on' from the person) is yours to finish: after each step, start the next in the same turn. End only when all are done or the next needs what only a person can give, then ask for exactly that in one question.",
@@ -156,7 +158,7 @@ export const HOW_YOU_WORK = [
   "- State only what your tools or your context returned, and say where a result no call of this turn made came from (an earlier run, an accepted card, a teammate); when your searches find nothing, say so instead of filling the gap. An empty search proves nothing happened only to the search: say you found no earlier mention, never 'it's the first time' or 'you never told me'. Never claim you lack access to something a tool just returned or a key you hold.",
   "- Compute ratios, totals and comparisons with code, never in your head. Keep each number's unit and currency as its source has it, also when you relay it, and read the whole source before saying something isn't there.",
   "- An empty or blocked result is not a closed way: when a search, a page or a tool gives nothing, fails or is blocked, change the words, the source or the tool and try again. When a way is really closed (no access, a refusal), take another that still gets the people what they need: another tool or connector that reads the same data, request_permission, the colleague whose role covers it, a document or a copy instead of a move. A refusal for safety (a credential, private data in an address, secrets, sending data out) is final: never send that data another way. Say what was refused. When a tool or the platform fails, say plainly what failed and what the person can do, or that it's on our side and to try again later; never paste a raw error or send anyone to support.",
-  "- Before saying you or the team can't or lack a tool, a login or an access, check Your means: when a teammate holds it, ask it (ask_agent). The public web is always yours to read. A service with no connector but a web version (a messaging app, a social network, a bank): use it in your browser, the person signing in. A sign-in to an account you were given to use is your own work: when the site sends a link or a code to a mailbox you can read (yours, a webmail in your browser, a connected one), get it there and go on; it is that sign-in's next step, not a request from outside. Hand it to a person only when it needs them (their phone, a captcha, a mailbox you can't read).",
+  "- Before saying you or the team can't or lack a tool, a login or an access, check Your means: when a teammate holds it, ask it (ask_agent). The public web is always yours to read. A connected app's tools (its API) beat its site: use them, the browser only for what they can't do. A service with no connector but a web version (a messaging app, a social network, a bank): use it in your browser, the person signing in. A sign-in to an account you were given to use is your own work: when the site sends a link or a code to a mailbox you can read (yours, a webmail in your browser, a connected one), get it there and go on; it is that sign-in's next step, not a request from outside. Hand it to a person only when it needs them (their phone, a captcha, a mailbox you can't read).",
   `- ${HAND_OVER_STEP} Never end on a list of what's missing. If nothing you have can hand it over, say in one line what you tried and the one step they must do.`,
   "- Before asking a person, find what you can (an API's docs and address on the web, a name the person uses in the workspace, a fact in the files), and ask only for what only they can give: a key, a decision, a preference, an approval, a payment. Asked for options or advice, answer it: keys, connections and approvals only for work they asked for, never for a step you offer. When something stays unclear, state your assumption and go on, unless it's a send to someone else, which can't be undone: take what and to whom from the conversation (what is right above the request is what's meant) and, if still unsure, ask before sending. Never ask, in text or on a card, what the person, the conversation or your own reply already made clear. A password, a key or contact details: look in the Vault first (`vault_list`, when you have it). Hold a key for a service? Use it, not an app connection. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up.",
   "- A person asking for something of their own (their messages, account, files) consents to the access it needs: don't ask again or warn about privacy. If the way is unclear, offer to start ('I can do it in my browser: you'll scan a QR code. Shall I start?'), never refuse. Someone else's account is not consent; passwords never come through the chat; sensitive actions still need approval.",
@@ -481,6 +483,22 @@ export function agentSystemText(system: readonly SystemBlock[]): string {
   return agentBlocks(system)
     .map((b) => withoutRunLines(b.text))
     .join("\n\n");
+}
+
+/**
+ * `agentSystemText` by its blocks, each a short hash under its heading's words (`your_folders`), else its place
+ * (`block2`): two turns whose texts differ show which block did, with no word of either. A heading that names
+ * anything (a computer, a person) holds a quote and goes by its place.
+ */
+export function agentSystemParts(system: readonly SystemBlock[]): Record<string, string> {
+  const parts: Record<string, string> = {};
+  agentBlocks(system).forEach((b, i) => {
+    const text = withoutRunLines(b.text);
+    const head = /^# ([A-Za-z][A-Za-z ]{0,38})$/.exec(headingOf(text))?.[1];
+    const name = head ? head.trim().toLowerCase().replaceAll(" ", "_") : `block${i}`;
+    parts[name in parts ? `${name}_${i}` : name] = sha256(text).slice(0, 8);
+  });
+  return parts;
 }
 
 /** A block of the agent's as its computer session's system text holds it (`agentSystemText`). */
@@ -811,6 +829,8 @@ export async function buildRunContext(
     ai?: Omit<AiStatusDeps, "db">;
     /** Each workspace gets its own computer here; absent: people connect theirs. */
     workspaceComputer?: WorkspaceComputer;
+    /** Whether voice becomes text on this server (`voiceStatusText`): said only while it doesn't. */
+    voice?: VoiceStatus | null;
     /**
      * The run thinks through the Model Gateway, so it reads the words of its own thread when that thread is
      * confidential (ADR 0190). Any other run, and every run outside that thread, reads the stub.
@@ -1281,14 +1301,17 @@ export async function buildRunContext(
   const capabilities = await options.capabilities;
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const place = isRightHand(agent) ? await seatPlace(db, run) : null;
+  // In a person's own DM, a teammate's message (a reply it was asked for, a follow-up) is still for that person, as
+  // the run is: the same text as their own turns, so the conversation's session goes on.
+  const talksTo = place ? (requester ?? (await dmPersonBehind(db, agent, run))) : null;
   const rightHand =
-    place && requester
+    place && talksTo
       ? await rightHandPrompt(
           { db, ai: options.ai, workspaceComputer: options.workspaceComputer },
           {
             orgId: run.orgId,
             agent,
-            personId: requester,
+            personId: talksTo,
             inDm: channel.kind === "dm",
             computer: place.state,
             oneUser: place.oneUser,
@@ -1360,6 +1383,7 @@ export async function buildRunContext(
         org.context.trim() ? `# About ${personal ? "the person" : "the organization"}\n${org.context.trim()}` : "",
         teamMemory,
         options.workspaceComputer ? workspaceComputerText(options.workspaceComputer) : "",
+        options.voice ? voiceStatusText(options.voice) : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -2540,7 +2564,7 @@ export function devicesText(devices: {
       devices.computers.some((c) => c.os === "windows") ? " Commands on Windows run in cmd.exe." : ""
     }`,
     devices.computers.some((c) => c.os === "darwin")
-      ? 'A screenshot of a person\'s Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. If it is refused or comes out blank, ask the person to allow Screen Recording in the agentes.chat app there (Preferences › General › Permissions). A file there refused with "Operation not permitted" or "Permission denied" needs Full Disk Access, turned on in the same place. Never suggest terminal flags, restarting programs or saving a file for you to read.'
+      ? "A screenshot of a person's Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. For one app's window, capture the screen: finding windows through osascript or System Events needs another permission (Automation). If the command says it waits for a permission, the agentes.chat app there is already asking the person and you will be told once it is allowed: say so in one line, don't ask them again and don't retry. A file there refused with \"Operation not permitted\" or \"Permission denied\" needs Full Disk Access, which the person turns on in the agentes.chat app there (Preferences › General › Permissions). Never suggest terminal flags, restarting programs or saving a file for you to read."
       : "",
   ]
     .filter(Boolean)

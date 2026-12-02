@@ -14,10 +14,12 @@ import type {
   MachineAccountKind,
   OrgStanding,
 } from "../api/types";
+import { ownsAgentMe } from "./agent-owner";
 import { groupPlans, type OwnSignInRow, ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
 import { answersOthers, audienceOf, managesAgent } from "./audience";
 import { type BillingHold, billingHoldOf } from "./billing";
 import { type SetupView, setupPending } from "./computer";
+import { maintenanceNamed, maintenanceOf } from "./computer-maintenance";
 import { firstName } from "./format";
 import { brainTool, CLI_GIT_MISSING, CLI_HOME_ONLY, osName } from "./machines";
 import { can } from "./permissions";
@@ -263,7 +265,12 @@ export const noAiLineKey = (card: Pick<NoAiCard, "own" | "computer" | "signedOut
           ? "noAi.noComputer"
           : "noAi.agent";
 
-type ConnectingAgent = { ownerUserId?: string | null; builtin?: "right_hand" | null; canManage?: boolean };
+type ConnectingAgent = {
+  ownerUserId?: string | null;
+  owns?: boolean;
+  builtin?: "right_hand" | null;
+  canManage?: boolean;
+};
 
 /**
  * Who can set an agent's own AI: its owner (a plan), who manages it (`managesAgent`: a workspace key, ADR 0085 addendum
@@ -274,7 +281,7 @@ export const maySetAgentAi = (
   agent: ConnectingAgent | null | undefined,
   meId: string | null | undefined,
   org: Parameters<typeof can>[0],
-) => (!!meId && agent?.ownerUserId === meId) || managesAgent(agent) || can(org, "manage_credentials");
+) => ownsAgentMe(agent, meId) || managesAgent(agent) || can(org, "manage_credentials");
 
 /** Who connects an agent's AI, for a person who may not: its owner (`owner`, by first name) or an admin. */
 export const noAiLockedLine = (t: TFunction, name: string, owner: string | null | undefined) =>
@@ -297,7 +304,7 @@ export const mayConnectAi = (
  * connects it instead (`noAiLockedLine`).
  */
 export const connectsPlanFor = (agent: ConnectingAgent | null | undefined, meId: string | null | undefined) =>
-  !!agent && ((!!meId && agent.ownerUserId === meId) || isRightHand(agent) || managesAgent(agent));
+  !!agent && (ownsAgentMe(agent, meId) || isRightHand(agent) || managesAgent(agent));
 
 /**
  * The way out of a plan line for this person: their own plan when the workspace's doesn't serve them, or when a key
@@ -454,6 +461,15 @@ export function devicePlanName(t: TFunction, view: AiAccounts | undefined, machi
   const choice = planOfAccount({ kind: a.kind, provider: "provider" in a ? a.provider : null });
   return [planLabel(t, choice), planWordOf(a.plan)].filter(Boolean).join(" ");
 }
+/**
+ * The plans named alone: Claude and ChatGPT go by their maker's name, and which of their plans works needs no line
+ * (where they are offered, the step asks for the AI the person already pays for). The coding plans keep their tiers,
+ * which are what tells them apart.
+ */
+const NAMED_ALONE: ReadonlySet<PlanChoice> = new Set(["claude", "chatgpt"]);
+/** A plan's line in the lists and under its panel's name: its tiers, or null for one named alone (`NAMED_ALONE`). */
+export const planTiers = (t: TFunction, choice: PlanChoice): string | null =>
+  NAMED_ALONE.has(choice) ? null : t(`connectAi.plan.${choice}.tiers`);
 /** A plan's name in its panel, as its maker sells it: "Your Claude plan", "GLM Coding Plan"… */
 export const planTitle = (t: TFunction, choice: PlanChoice) =>
   isPlanId(choice) ? CODING_PLANS[choice].name : t(`connectAi.plan.${choice}.title`);
@@ -724,6 +740,9 @@ const CLOUD_REASON = {
   cli_outdated: "installing",
 } as const satisfies Record<BrainUnavailable | "keys", string>;
 
+/** Past the wait on the Cloud: a program still missing is ours to install (`notInstalled`); anything else is stuck. */
+const overdueLine = (reason: BrainUnavailable | "keys") => (reason === "not_installed" ? "notInstalled" : "stuck");
+
 /**
  * Why a plan's panel can't sign in yet, in plain words, with what happens next: an offline computer, or a reason the
  * plan can't sign in there (`unsupported`). On the Cloud the computer is ours, so the line says what it's doing (a
@@ -749,7 +768,7 @@ export function gateLine(
     edition: Edition | null;
     kind: MachineAccountKind;
     computer: string;
-    machine?: Partial<Pick<Machine, "lastSeenAt" | "kind" | "cliErrors" | "moving">> | null;
+    machine?: Partial<Pick<Machine, "lastSeenAt" | "kind" | "cliErrors" | "moving" | "maintenance">> | null;
     hold?: string | null;
     now?: number;
   },
@@ -761,8 +780,9 @@ export function gateLine(
   if (gate.state === "missing" && edition === "cloud")
     return { text: t("aiAccounts.connect.needsCloud.stuck", { computer, program }), rechecks };
   if (gate.state === "offline") {
-    // Away moving to another server: back by itself, never "use an API key for now".
-    if (machine?.moving) return { text: t("machines.moving.named", { computer }), rechecks };
+    // Away for what we do to it (a move, a restart…): back by itself, never "use an API key for now".
+    const away = maintenanceOf(machine);
+    if (away?.away) return { text: maintenanceNamed(t, away, computer), rechecks };
     const seen = machine?.lastSeenAt ? Date.parse(machine.lastSeenAt) : null;
     if (edition === "cloud" && seen !== null && now - seen >= CLOUD_AWAY_MS)
       return { text: t("aiAccounts.connect.needsCloud.away", { computer }), rechecks };
@@ -779,7 +799,7 @@ export function gateLine(
     return { text: t("brain.reasons.not_reported", { computer }), rechecks };
   if (edition === "cloud")
     return {
-      text: t(`aiAccounts.connect.needsCloud.${gate.overdue ? "stuck" : CLOUD_REASON[gate.reason]}`, {
+      text: t(`aiAccounts.connect.needsCloud.${gate.overdue ? overdueLine(gate.reason) : CLOUD_REASON[gate.reason]}`, {
         computer,
         program,
       }),

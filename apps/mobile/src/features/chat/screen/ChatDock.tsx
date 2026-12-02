@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { KeyboardStickyView, type useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { type SharedValue } from "react-native-reanimated";
+import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { Button, padPastFold, Text, useFoldRoom } from "@/ui";
 import { ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
 import { useColors } from "../../shared/hooks";
@@ -26,7 +27,7 @@ import type { ChatRows } from "./useChatRows";
 import type { ChatSend } from "./useChatSend";
 import type { ConversationActions } from "./useConversationActions";
 import type { FollowEnd } from "./useFollowEnd";
-import { LineAskBar, LiveWorkingLine } from "./work-line";
+import { LineAskBar, LiveTypingLine, LiveWorkingLine } from "./work-line";
 
 const COMPOSER_INPUT_ID = "chat-composer";
 
@@ -103,13 +104,14 @@ export function ChatDock({
   longFromField,
   mentionCard,
   onType,
+  onFocusField,
   orgId,
   dmAgentId,
   quote,
   voiceOn,
   afterVoice,
   voiceFromField,
-  voiceTakeBack,
+  voiceAsk,
   onRecording,
   admin,
   join,
@@ -154,11 +156,12 @@ export function ChatDock({
     | "longFromField"
     | "mentionCard"
     | "onType"
+    | "onFocusField"
     | "quote"
     | "voiceOn"
     | "afterVoice"
     | "voiceFromField"
-    | "voiceTakeBack"
+    | "voiceAsk"
     | "onRecording"
   > & {
     lift: number;
@@ -183,6 +186,8 @@ export function ChatDock({
     placeholder: string;
     prefill: ReturnType<typeof useComposerRequest> | null;
   }) {
+  // Measuring builds only: where the dock's part of the screen's first render starts (`perf-bench`).
+  if (PERF_BENCH) markChatOpening("dock");
   const { t } = useTranslation();
   const c = useColors();
   const room = useFoldRoom();
@@ -267,14 +272,15 @@ export function ChatDock({
             runs={runs}
             consults={lineBase}
             consultData={consultData}
-            typing={live.typing}
-            meId={meId}
-            threadId={threadId}
             onSeeConsult={seeConsult}
             onOpenBrowser={openBrowserLine}
             stop={lineStop}
             rest={returnLine}
           />
+        ) : null}
+        {/* People typing or recording, right above the composer: never inside the agents' working line. */}
+        {member && !awayAsk && !waitingFirst ? (
+          <LiveTypingLine typing={live.typing} meId={meId} threadId={threadId} />
         ) : null}
         {org?.deletion ? (
           // Being deleted, it reads as ever and takes no message, nor anyone joining (ADR 0088 §7).
@@ -310,6 +316,7 @@ export function ChatDock({
               {...(canAttach ? { onLongAsFile: longFromField } : {})}
               mention={mentionCard}
               onType={onType}
+              onFocusField={onFocusField}
               orgId={orgId}
               channelId={channelId}
               threadId={threadId}
@@ -319,7 +326,7 @@ export function ChatDock({
               voiceOn={voiceOn}
               onVoiceSent={afterVoice}
               prepareVoice={voiceFromField}
-              voiceTakeBack={voiceTakeBack}
+              voiceAsk={voiceAsk}
               onRecording={onRecording}
             />
           </Animated.View>

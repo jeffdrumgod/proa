@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 90;
+export const MACHINE_PROTOCOL_VERSION = 100;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -301,6 +301,15 @@ export interface MachineSize {
   maxTasks?: number;
   /** `TASK_ROOM_PROTOCOL`: tasks start on room here. */
   room?: TaskRoomReport;
+  /** The processor's name (`Apple M4 Pro`, `AMD EPYC 7763`). Absent from an older runner: no protocol number. */
+  cpuModel?: string;
+  /**
+   * Its physical cores, where the system says them (macOS, Linux on x86); `cpus` counts logical CPUs, threads on a
+   * processor with simultaneous multithreading. Absent from an older runner and from Windows.
+   */
+  cores?: number;
+  /** The system and its version (`macOS 26.1`, `Ubuntu 24.04`, `Windows 11`). Absent from an older runner. */
+  system?: string;
 }
 
 /** A memory size as `MachineSize` says it: in GB (2^30 bytes), to 0.5. */
@@ -780,6 +789,307 @@ export const DEVIN_PROTOCOL = 89;
  * from the Android SDK's `emulator`, its AVD found by the model it showed (`model`). The server asks no older runner.
  */
 export const SIMULATOR_POWER_PROTOCOL = 90;
+/**
+ * From this protocol on: the OS permissions the computer waits on (`hello.permissions`, `permissions.changed`, whole
+ * each time), and `exec`'s `permission` when a command failed for want of one. Older servers drop both.
+ */
+export const OS_PERMISSIONS_PROTOCOL = 91;
+
+/**
+ * The OS permissions agents' work on a computer may wait on, one name for both systems where Windows has one too:
+ * macOS's App Management, Screen Recording, Accessibility, Full Disk Access, Local Network, Camera, Microphone and
+ * Automation; Windows's camera, microphone and screen capture privacy switches.
+ */
+export const OS_PERMISSIONS = [
+  "app_management",
+  "screen",
+  "accessibility",
+  "disk",
+  "network",
+  "camera",
+  "microphone",
+  "automation",
+] as const;
+export type OsPermission = (typeof OS_PERMISSIONS)[number];
+export const isOsPermission = (v: unknown): v is OsPermission =>
+  typeof v === "string" && (OS_PERMISSIONS as readonly string[]).includes(v);
+
+/** Each permission as macOS's System Settings names it, for the agent's words (the apps word their own). */
+export const OS_PERMISSION_LABELS: Record<OsPermission, string> = {
+  app_management: "App Management",
+  screen: "Screen Recording",
+  accessibility: "Accessibility",
+  disk: "Full Disk Access",
+  network: "Local Network",
+  camera: "Camera",
+  microphone: "Microphone",
+  automation: "Automation",
+};
+
+/**
+ * What the agent reads after a command that failed for want of `permission` on the computer `name`: it waits, the
+ * person was asked there, and it goes on once they allow it. Never a workaround: the permission is the person's call.
+ */
+export const permissionWaitText = (name: string, permission: OsPermission) =>
+  `Waiting for the person to allow ${OS_PERMISSION_LABELS[permission]} on ${name}: the agentes.chat app there is asking them now. Don't ask them in chat and don't run it again: you'll be told here once it is allowed, then run the same command again. Say in one line what it is waiting on. Don't look for a way around it.`;
+
+/** What the agent that waited is told once the person allowed `permission` on the computer `name`. */
+export const permissionAllowedText = (name: string, permission: OsPermission) =>
+  `${OS_PERMISSION_LABELS[permission]} is allowed on ${name} now: run the command that waited on it again and go on.`;
+
+/** At most this many waits are kept and told; a trigger is cut to `PERMISSION_TRIGGER_CHARS`. */
+export const PERMISSION_NEEDS_MAX = OS_PERMISSIONS.length;
+export const PERMISSION_TRIGGER_CHARS = 200;
+
+/** A permission the computer waits on: one per permission, the first thing that asked for it. */
+export interface PermissionNeed {
+  permission: OsPermission;
+  /** What asked, as the person reads it: the command (redacted) or the step. */
+  trigger: string;
+  /** The agent whose work asked, when one did. */
+  agentId?: string;
+  /** When it was first seen (ISO). */
+  since: string;
+}
+
+/** `hello.permissions` and `permissions.changed`: known permissions only, one each. */
+export function parsePermissionNeeds(v: unknown): PermissionNeed[] {
+  if (!Array.isArray(v)) return [];
+  const out: PermissionNeed[] = [];
+  for (const n of v.slice(0, PERMISSION_NEEDS_MAX)) {
+    if (!isObject(n) || !isOsPermission(n.permission) || out.some((o) => o.permission === n.permission)) continue;
+    const since = isString(n.since) && !Number.isNaN(Date.parse(n.since)) ? n.since : null;
+    if (!since) continue;
+    out.push({
+      permission: n.permission,
+      trigger: isString(n.trigger) ? n.trigger.slice(0, PERMISSION_TRIGGER_CHARS) : "",
+      ...(isString(n.agentId) && n.agentId.length <= 64 ? { agentId: n.agentId } : {}),
+      since,
+    });
+  }
+  return out;
+}
+/**
+ * From this protocol on, `access.pick`: someone who manages the computer asks, from the apps, for a folder to be
+ * allowed there. The agentes.chat app on that computer shows who asks, and the person there picks the folder in the
+ * system's own folder picker (or says not now); with `requestId`, it shows an agent's pending request again instead.
+ * A runner the app doesn't run answers `bad_request` with `no_app`: the apps show the command instead.
+ */
+export const FOLDER_PICK_PROTOCOL = 92;
+/**
+ * From this protocol on, a brain turn outlives a dropped link: the runner keeps it running for `HELD_TURN_MS` (its
+ * events and its result kept), and a `brain.turn` for the same run on the next link takes it over instead of starting
+ * the turn again. One sent with `reattach` only takes a turn held there; nothing held, it is answered `not_found`.
+ * `reattach: "stop"` takes it and stops it (its run was canceled meanwhile). A turn of another run on the same CLI
+ * (agent and session) ends a held one first. A standby (before a sleep) is refused while a turn runs.
+ */
+export const HELD_TURN_PROTOCOL = 93;
+/**
+ * From this protocol on (ADR 0258): agents use the apps on the person's own computer through the pinned
+ * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref without the person's
+ * pointer or keyboard. `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
+ * rest. `hello.apps` says whether it can run here: a computer where agents work as the person's own user (never
+ * system mode). The server never sends `apps.run` to an older runner.
+ */
+export const PERSON_APPS_PROTOCOL = 94;
+/**
+ * From this protocol on (ADR 0237, self-hosted servers): a computer that borrows a person's internet without the
+ * Cloud's guard (this server's own computer, or one marked the workspace's with its own switch off) runs a loopback
+ * proxy (HTTP CONNECT and SOCKS5 on one port) and hands its agents' processes and browsers the proxy settings. Its
+ * connections (ports 80 and 443; from `EGRESS_ANY_PORT_PROTOCOL`, any `isEgressTarget`) go out through a lending
+ * computer like the workspace computer's (`stream.hello` with `egress`); anything else, a refusal, or no lender
+ * online goes out the computer's usual way. `welcome.egressProxy`
+ * turns it on at connect, `egress.proxy` when the computer's role changes. The server sends neither to an older runner.
+ */
+export const EGRESS_PROXY_PROTOCOL = 95;
+/**
+ * From this protocol on (ADR 0262): a proxy the workspace chose for its agents (the computer's own, else the
+ * workspace's) comes in `welcome.proxy` and again in `proxy.set` when it changes. Its agents' web connections go through
+ * it before a lent internet and the usual way, and never fall back to them: the managed computer's guard socket and a
+ * borrowing computer's loopback proxy alike, which then runs on any computer. Its user and password stay in the
+ * runner's memory; agents' processes are told the loopback address only.
+ */
+export const CUSTOM_PROXY_PROTOCOL = 98;
+/**
+ * From this protocol on (ADR 0032, addendum 2026-12-01): a `work` turn with `personalMcp` loads the owner's user
+ * settings only (`--setting-sources user`), never the folder's `.claude/settings*.json` or `.mcp.json`, which the agent
+ * can write. Older runners loaded every source there, so the server asks only this protocol or later for it.
+ */
+export const OWN_MCP_PROTOCOL = 99;
+/**
+ * From this protocol on (ADR 0032, addendum 2026-12-02): the runner reports the names of the owner's user-scope MCP
+ * servers (`executors.claude.mcpServers`, never their commands, env or headers) and a `work` turn takes `localMcp`, the
+ * agent's picked servers, which the runner copies from the owner's `~/.claude.json` into the turn's own MCP config. The
+ * turn keeps `--strict-mcp-config` and no settings source, so the owner's allow rules and hooks never load, and every
+ * tool of those servers reaches our permission prompt. A server with Vault keys starts through the runner
+ * (`mcp --relay-local`), with the keys in its own environment only (ADR 0144 addendum 2026-12-02). A saved sign-in
+ * takes them too. Older runners keep `personalMcp`, every server or none.
+ */
+export const LOCAL_MCP_PROTOCOL = 100;
+/** Most servers a computer reports, and most Vault keys one server takes. */
+export const LOCAL_MCP_LIMITS = { servers: 40, keys: 10, needs: 20 } as const;
+/** A server's name as `claude mcp add` takes it, and a variable's name. */
+export const LOCAL_MCP_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+export const LOCAL_MCP_VAR = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/**
+ * A server name its tools can't pass for another server's. Claude Code names them `mcp__<name>__<tool>`, with each
+ * character outside `[A-Za-z0-9_-]` turned into `_`, and splits on `__`: `agentes__x`, `agentes_` or `agentes..` would
+ * read as our bridge, which the launch allows with no prompt (`--allowedTools mcp__agentes`).
+ */
+export function localMcpNameOk(name: string): boolean {
+  if (!LOCAL_MCP_NAME.test(name)) return false;
+  const tool = name.replace(/[^A-Za-z0-9_-]/g, "_");
+  return tool !== "agentes" && !tool.includes("__") && !tool.endsWith("_");
+}
+
+/** One of the owner's user-scope MCP servers as the runner reports it: its name, kind and the variables it waits for. */
+export interface LocalMcpServerInfo {
+  name: string;
+  type: "stdio" | "http" | "sse";
+  /** `env` (stdio) or `headers` values that are empty or only `${VAR}`: what a Vault key could fill. */
+  needs?: string[];
+}
+
+/** `brain.turn.localMcp`: the servers this turn loads, by name, each with its sealed Vault keys. */
+export interface LocalMcpTurn {
+  servers: { name: string; keys?: { name: string; box: WireSecretBox }[] }[];
+  /** The one-use key (`vault.key`) every box is sealed to (`vaultAad` with use `mcp`); absent when no server has keys. */
+  keyId?: string;
+}
+
+/** `executors.claude.mcpServers` as a runner reported it, checked; anything else is dropped. */
+export function parseLocalMcpServers(v: unknown): LocalMcpServerInfo[] {
+  if (!Array.isArray(v)) return [];
+  const out: LocalMcpServerInfo[] = [];
+  for (const s of v) {
+    if (!isObject(s) || !isString(s.name) || !localMcpNameOk(s.name)) continue;
+    if (s.type !== "stdio" && s.type !== "http" && s.type !== "sse") continue;
+    if (out.some((x) => x.name === s.name)) continue;
+    const needs = Array.isArray(s.needs)
+      ? [...new Set(s.needs.filter((n): n is string => isString(n) && LOCAL_MCP_VAR.test(n)))].slice(
+          0,
+          LOCAL_MCP_LIMITS.needs,
+        )
+      : [];
+    out.push({ name: s.name, type: s.type, ...(needs.length ? { needs } : {}) });
+    if (out.length >= LOCAL_MCP_LIMITS.servers) break;
+  }
+  return out;
+}
+/**
+ * Hosts a borrowing computer's agents reach their own way, never through a lent connection: the AI CLIs' and model
+ * providers' services. A lent hop adds latency and gains nothing there, and a key or a sign-in never depends on
+ * someone's home connection. A self-hosted borrower puts them in `NO_PROXY`; the Cloud's guard reads them in
+ * `egress-relay.json` and matches a TLS connection's server name. "Use only this computer's internet"
+ * (`EGRESS_ONLY_PROTOCOL`) sends them through it too. A leading dot: the name and every name under it.
+ */
+export const EGRESS_DIRECT_HOSTS = [
+  ".anthropic.com",
+  ".claude.ai",
+  ".claude.com",
+  ".openai.com",
+  ".chatgpt.com",
+  ".googleapis.com",
+  ".cursor.sh",
+  ".cursor.com",
+  ".x.ai",
+  ".openrouter.ai",
+  ".deepseek.com",
+  ".mistral.ai",
+  ".groq.com",
+  ".together.xyz",
+  ".fireworks.ai",
+  ".perplexity.ai",
+  ".cohere.com",
+  ".deepinfra.com",
+  ".z.ai",
+  ".moonshot.ai",
+  ".kimi.com",
+  ".minimax.io",
+  ".voyageai.com",
+  ".devin.ai",
+  ".opencode.ai",
+  ".commandcode.ai",
+  ".githubcopilot.com",
+] as const;
+/**
+ * From this protocol on (ADR 0237, amendment 2026-11-27 c): a borrowing computer learns whether its workspace uses
+ * only a lending computer's internet (`welcome.egressOnly`, `egress.only` when that changes). Then nothing it sends
+ * goes its usual way: `EGRESS_DIRECT_HOSTS` go through the lending computer too, and a lent connection that fails
+ * fails (the server answers `notFound` while the computer lent "only" is offline). The server sends `egress.only` to
+ * no older runner.
+ */
+export const EGRESS_ONLY_PROTOCOL = 97;
+/** The `agent-desktop` release the runner and the desktop app ship (ADR 0258). */
+export const AGENT_DESKTOP_VERSION = "1.3.1";
+/** Targets of `agent-desktop`'s release archives (`agent-desktop-v<version>-<target>.tar.gz`). */
+export type AgentDesktopTarget =
+  | "aarch64-apple-darwin"
+  | "x86_64-apple-darwin"
+  | "aarch64-pc-windows-msvc"
+  | "x86_64-pc-windows-msvc"
+  | "aarch64-unknown-linux-gnu"
+  | "x86_64-unknown-linux-gnu";
+/** SHA-256 (hex) of each release archive of `AGENT_DESKTOP_VERSION` (its `checksums.txt`), checked before unpacking. */
+export const AGENT_DESKTOP_SHA256: Record<AgentDesktopTarget, string> = {
+  "aarch64-apple-darwin": "9b7b7cfc74892eab46c2c85d6cb7dc4863bf8dab0a222cfcfb8ae4604c69c86c",
+  "x86_64-apple-darwin": "469da10cfb68928c58caff88b92b30526e0ca895ac06bc86b7f533b1d9b309b3",
+  "aarch64-pc-windows-msvc": "805f1f61890f9983fceaf38cda94a37a049c379435d65607db5cedd22c8ef97b",
+  "x86_64-pc-windows-msvc": "6ee4b1e078f4e78792e79f16e32e4a78b9919464aa3c55629b7e27ed53a08c13",
+  "aarch64-unknown-linux-gnu": "438990a703fbeb19775596c341c3701435e80adbfa1b2f64b82ff17567d5573b",
+  "x86_64-unknown-linux-gnu": "ca77b6b75034eeb12e537dd8c0a4f2a3424119253f38b7e6bd79ba0d2fef1264",
+};
+/** Where the pinned release archive for `target` is downloaded from. */
+export const agentDesktopUrl = (target: AgentDesktopTarget) =>
+  `https://github.com/vercel-labs/agent-desktop/releases/download/v${AGENT_DESKTOP_VERSION}/agent-desktop-v${AGENT_DESKTOP_VERSION}-${target}.tar.gz`;
+/**
+ * The `agent-desktop` commands an `apps.run` may name: reads, and actions on a ref that go through the
+ * accessibility API. Pointer and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
+ * here: they take the person's input or reach past one app.
+ */
+export const APPS_COMMANDS = [
+  "list-apps",
+  "list-windows",
+  "snapshot",
+  "find",
+  "get",
+  "is",
+  "click",
+  "double-click",
+  "right-click",
+  "type",
+  "set-value",
+  "clear",
+  "focus",
+  "select",
+  "toggle",
+  "check",
+  "uncheck",
+  "expand",
+  "collapse",
+  "scroll",
+  "scroll-to",
+  "press",
+  "launch",
+  "close-app",
+] as const;
+export type AppsCommand = (typeof APPS_COMMANDS)[number];
+export const isAppsCommand = (v: unknown): v is AppsCommand =>
+  typeof v === "string" && (APPS_COMMANDS as readonly string[]).includes(v);
+/** The largest parts of an `apps.run`. */
+export const APPS_LIMITS = {
+  /** Arguments in one command. */
+  args: 16,
+  /** Characters of one argument. */
+  arg: 500,
+  /** Characters typed or set in one action (`agent-desktop` takes 10,000 bytes for `type`). */
+  text: 4000,
+} as const;
+/** `apps.run`'s answer: `agent-desktop`'s own result, or its failure as it said it (`retry`: whether repeating is safe). */
+export type AppsRunReply =
+  | { ok: true; data: unknown }
+  | { ok: false; error: { code: string; message: string; retry?: "safe" | "unsafe" | "unknown" } };
 /** A kept terminal's name: the server puts the person's id in front of the app's, so each person reaches only theirs. */
 export const isTerminalKeep = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_.-]{8,128}$/.test(v);
 /**
@@ -1199,6 +1509,11 @@ export const ACCOUNT_KINDS: readonly AccountKind[] = [
   "devin",
 ];
 export const isAccountKind = (v: unknown): v is AccountKind => ACCOUNT_KINDS.some((k) => k === v);
+/**
+ * The kinds whose plan usage a computer looks up (`list.fresh`). Cursor, OpenCode, Grok Build and Devin have none their
+ * CLIs report; Gemini's (Antigravity's `/usage`) is never read, following Google's guidance for third-party apps.
+ */
+export const USAGE_PROBE_KINDS: readonly AccountKind[] = ["claude_code", "codex"];
 /** Account and sign-in ids: UUIDs (the server makes them; the desktop app's runner too). */
 export const isAccountId = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -1831,7 +2146,14 @@ export type StreamControl =
   | { type: "tap"; x: number; y: number }
   | { type: "swipe"; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { type: "text"; text: string }
-  | { type: "key"; key: PhoneKey };
+  | { type: "key"; key: PhoneKey }
+  /**
+   * A lent connection's data socket (ADR 0237), either way: from the server, stop reading the TCP side until `resume`
+   * (the other side is backed up); from a computer, what reaches it backs up on its TCP side, so the other stops.
+   * Unknown to an older runner or server, which goes on as before.
+   */
+  | { type: "pause" }
+  | { type: "resume" };
 
 /**
  * A person's turn in an agent's browser (`browser.handoff`, ADR 0040 §6), as
@@ -2104,7 +2426,11 @@ export interface WireSecretBox {
   iv: string;
   ct: string;
 }
-export type WireSecretTarget = { kind: "env" } | { kind: "file"; path: string } | { kind: "site"; site: string };
+/** `code` (site only): asked as a one-time code, so the runner may type it into a plain text field too. */
+export type WireSecretTarget =
+  | { kind: "env" }
+  | { kind: "file"; path: string }
+  | { kind: "site"; site: string; code?: true };
 
 /**
  * Secrets of the request's agent (ADR 0027): `keypair` makes the key for a
@@ -2261,6 +2587,8 @@ export interface RunnerExecutorInfo {
    * Protocol 89, `devin`: the model families `devin models list` lists to the accounts signed in here.
    */
   models?: CursorModelInfo[];
+  /** `LOCAL_MCP_PROTOCOL`, `claude`: the owner's user-scope MCP servers (`~/.claude.json`), names only. */
+  mcpServers?: LocalMcpServerInfo[];
 }
 
 /** A model Cursor's CLI (`agent models`) or OpenCode's (`opencode models`) lists. */
@@ -2292,21 +2620,59 @@ export const CURSOR_MODEL_LIMITS = { models: 80, id: 80, label: 80 } as const;
  * (`warm`), how long a new one took to say it was ready (`initMs`), and the first event after the turn began. A newer
  * runner adds where the model's own time went: the API's first streamed message (`firstTokenMs`) and the first whole
  * block of the answer (`firstAssistantMs`) from the turn's start, the CLI's API retries and the waits they announced,
- * and the thinking blocks with the characters of their text (0 when the API leaves the text out).
+ * and the thinking blocks with the characters of their text (0 when the API leaves the text out). `firstRequestMs` is
+ * when the CLI said it sent its first API request (`system/status` "requesting"): before it, the CLI's own work; from
+ * it to `firstTokenMs`, the network and the API. A new process's first ask for our tool list (`toolsListMs`, from the
+ * turn's start) and how long the bridge took to answer it (`toolsListWaitMs`): Claude Code says it is ready only after.
+ * A `warm_mismatch` turn says where the warm start's system text and its own first differ (`warmMismatchAt`, in
+ * characters of the turn's): the run's stored context shows which part it was.
  */
 export interface BrainTurnTimings {
   warm: boolean;
   /** Not `warm`: why the turn started a new process (`BRAIN_COLD_CAUSES`). */
   cold?: BrainColdCause;
   initMs?: number;
+  /**
+   * Until the turn was handed to its CLI: on a process already open, the runner's own waits before it (the process's
+   * turn of its own, a model switch, a sign-in's route stopping, a shared sign-in's handshake with the agent's worker),
+   * which would otherwise read as the CLI's or the API's.
+   */
+  sentMs?: number;
   firstEventMs?: number;
+  firstRequestMs?: number;
+  toolsListMs?: number;
+  toolsListWaitMs?: number;
+  warmMismatchAt?: number;
   firstTokenMs?: number;
   firstAssistantMs?: number;
   retries?: number;
   retryDelayMs?: number;
   thinkingBlocks?: number;
   thinkingChars?: number;
+  /**
+   * A turn past a `SLOW_TURN_BUDGETS` budget, or one that failed: what the CLI's own debug log said during it, as lines
+   * timed from the turn's start (`+412ms [DEBUG] [API REQUEST] /v1/messages`), only lines of the kinds that explain
+   * time (API requests, retries, MCP servers, sign-in, the network, stalls), scrubbed (`scrubLogLine`). Never a hook's
+   * or a tool's output, a prompt or an answer.
+   */
+  evidence?: string[];
 }
+
+/**
+ * Where a turn is slow enough to explain (ms), the same on the runner, which keeps the CLI's evidence for such a turn,
+ * and on the server, which reports it: the run's context, the work before the turn (checkouts), a new CLI until it was
+ * ready, the first token after that, and a reply with no tool call from the run's claim to its end.
+ */
+/** When a turn's CLI could start on it (ms from the turn's start): started, and handed the turn. */
+export const cliReadyMs = (t: Pick<BrainTurnTimings, "initMs" | "sentMs">) => Math.max(t.initMs ?? 0, t.sentMs ?? 0);
+
+export const SLOW_TURN_BUDGETS = {
+  contextMs: 1500,
+  preTurnMs: 2000,
+  initMs: 8000,
+  firstByteMs: 6000,
+  replyMs: 10_000,
+} as const;
 
 /**
  * Why a turn started a new Claude Code process: a session that never ran on this runner (a new conversation, or a
@@ -2335,7 +2701,12 @@ export type BrainColdCause = (typeof BRAIN_COLD_CAUSES)[number];
 /** The measures of `BrainTurnTimings` past `warm`, each a whole number from 0 up to a day. */
 export const BRAIN_TURN_MEASURES = [
   "initMs",
+  "sentMs",
   "firstEventMs",
+  "firstRequestMs",
+  "toolsListMs",
+  "toolsListWaitMs",
+  "warmMismatchAt",
   "firstTokenMs",
   "firstAssistantMs",
   "retries",
@@ -2395,6 +2766,8 @@ export type WireBrainEvent =
       /** Protocol 50: why the provider refused or failed it, and its HTTP status when the CLI said one. */
       cause?: ProviderFailureCause;
       httpStatus?: number;
+      /** How the failed turn went until it failed, as `done` says it (an older runner leaves it out). */
+      timings?: BrainTurnTimings;
     }
   /** Protocol 15: messages handed with `brain.steer` that the turn read (their `uuid`s). */
   | { type: "steer_read"; uuids: string[] }
@@ -2550,6 +2923,8 @@ export interface BrainTurnRequest {
   keepAlive?: boolean;
   /** Also load the machine owner's own MCP servers (default false: `--strict-mcp-config`; never in a `plan` turn). */
   personalMcp?: boolean;
+  /** `LOCAL_MCP_PROTOCOL`: these of the owner's MCP servers only, in the turn's own config (`work` turns only). */
+  localMcp?: LocalMcpTurn;
   /**
    * A code session's turn (ADR 0215), Claude Code: its own subagents and skills too, and the worktree's `.claude`
    * agents, skills and commands as a plugin, without their hooks, MCP servers or allowed tools. An older runner
@@ -2602,6 +2977,8 @@ export interface BrainTurnRequest {
    * holds only what came after it. No protocol step: a runner that doesn't read it joins them into `done`, as before.
    */
   answers?: "each";
+  /** `HELD_TURN_PROTOCOL`: take over the turn of this run held on the computer, never start one; `stop`: and end it. */
+  reattach?: boolean | "stop";
 }
 
 /**
@@ -2617,6 +2994,8 @@ export const BRAIN_LIMITS = {
   toolName: 128,
   doneText: 100_000,
   message: 2000,
+  evidenceLines: 60,
+  evidenceLine: 300,
 } as const;
 
 /**
@@ -2666,7 +3045,8 @@ export const TASK_ROOM_PROTOCOL = 78;
 
 /**
  * Protocol 81 (ADR 0237): a person's computer may lend its internet connection to its workspace's own computer.
- * `egress.dial` asks it to open one TCP connection to `host`:`port` (`EGRESS_SHARE`'s ports only, a name it resolves
+ * `egress.dial` asks it to open one TCP connection to `host`:`port` (any port but `EGRESS_SHARE.refusedPorts`; the web
+ * ports alone before `EGRESS_ANY_PORT_PROTOCOL`, a name it resolves
  * itself or a public address, never one on its own network) and to carry its bytes on a data socket it dials for
  * `streamId`; it answers once that socket is ready. A data socket's `stream.hello` may carry `egress`: the workspace's
  * computer asks the server for such a connection, and the server answers `stream.ready` once a lent connection
@@ -2674,10 +3054,18 @@ export const TASK_ROOM_PROTOCOL = 78;
  * carried). The server asks no older runner, and `welcome.egressRelay` goes to the workspace's computer alone.
  */
 export const EGRESS_SHARE_PROTOCOL = 81;
+/**
+ * Protocol 96 (ADR 0237, amendment 2026-11-27 b): a lending computer carries TCP to any port but
+ * `EGRESS_SHARE.refusedPorts` (SSH, git, databases), where an older one carries `EGRESS_SHARE.webPorts` alone. The
+ * server sends an older lender nothing else and answers such a destination `refused` while only older ones lend.
+ */
+export const EGRESS_ANY_PORT_PROTOCOL = 96;
 /** What a lent connection carries, at most. */
 export const EGRESS_SHARE = {
-  /** The web only: anything else leaves the workspace's computer its usual way. */
-  ports: [80, 443] as readonly number[],
+  /** All a lending computer before `EGRESS_ANY_PORT_PROTOCOL` carries. */
+  webPorts: [80, 443] as readonly number[],
+  /** Never carried: mail servers' port, so the person's home address is never blocklisted for spam. */
+  refusedPorts: [25] as readonly number[],
   /** Connections open at once through one lending computer. */
   open: 256,
   /** How long the lending computer waits to reach the destination. */
@@ -2690,9 +3078,17 @@ export const isEgressHost = (v: unknown): v is string =>
   v.length <= 253 &&
   (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/.test(v) ||
     /^[0-9A-Fa-f:.]+$/.test(v));
-/** A target `stream.hello` or `egress.dial` names: a host as `isEgressHost` and one of `EGRESS_SHARE.ports`. */
+/** A target `stream.hello` or `egress.dial` names: a host as `isEgressHost` and a TCP port not refused. */
 export const isEgressTarget = (v: unknown): v is { host: string; port: number } =>
-  isObject(v) && isEgressHost(v.host) && typeof v.port === "number" && EGRESS_SHARE.ports.includes(v.port);
+  isObject(v) &&
+  isEgressHost(v.host) &&
+  Number.isInteger(v.port) &&
+  (v.port as number) > 0 &&
+  (v.port as number) < 65536 &&
+  !EGRESS_SHARE.refusedPorts.includes(v.port as number);
+/** Whether a lending computer at `protocol` carries `port` (`EGRESS_ANY_PORT_PROTOCOL`). */
+export const lenderCarries = (protocol: number, port: number) =>
+  protocol >= EGRESS_ANY_PORT_PROTOCOL || EGRESS_SHARE.webPorts.includes(port);
 
 /**
  * Protocol 84 (ADR 0143): Gemini signs in and thinks on Windows, one account a computer (the CLI keeps its sign-in in
@@ -2718,7 +3114,7 @@ export interface TaskRoomReport {
   more: number;
   /** Free memory now, in GB with one decimal. */
   freeGb: number;
-  /** The processor has stayed over 90% busy for the last minute. */
+  /** The processor was at least 90% busy for about the last minute: shown only, never holds a task. */
   cpuBusy: boolean;
   /** The owner's Push harder switch. */
   pushHarder: boolean;
@@ -2784,6 +3180,7 @@ export type BrainWarmRequest = Pick<
   | "cwd"
   | "model"
   | "personalMcp"
+  | "localMcp"
   | "permissions"
   | "account"
   | "effort"
@@ -3040,6 +3437,8 @@ export interface RunnerInfo {
   terminal?: RunnerTerminalInfo;
   /** Protocol 21: whether agents can use their own desktops here (ADR 0062). */
   desktopUse?: RunnerDesktopUseInfo;
+  /** `PERSON_APPS_PROTOCOL`: whether agents can use the person's apps here (ADR 0258). */
+  apps?: RunnerTerminalInfo;
   /**
    * Protocol 18: `system` when each agent works as its own OS user (ADR 0058 §10); absent, every agent
    * works as the runner's own user. Who may control a desktop or open a terminal follows it (§4).
@@ -3052,6 +3451,8 @@ export interface RunnerInfo {
   /** `PHONES_PROTOCOL`: the phones it reaches, and what it can build with. */
   phones?: RunnerPhone[];
   toolchains?: RunnerToolchains;
+  /** `OS_PERMISSIONS_PROTOCOL`: the OS permissions its agents' work waits on now (absent: older runner). */
+  permissions?: PermissionNeed[];
   /** Protocol 50: the methods a new Claude sign-in for all agents can use here (`claudeLoginMethodsOf`). */
   claudeLoginMethods?: AuthMethod[];
   /** Why this computer doesn't list `cli_login` for all agents though it was switched on (its self-check's answer). */
@@ -3166,6 +3567,8 @@ export type MachineRequest = (
     }
   /** `ACCESS_ALLOW_PROTOCOL`: the computer's owner turned `tool` on from the apps (`by` their user id, `byName` shown). */
   | { op: "access.allow"; tool: keyof RunnerTools; by: string; byName: string }
+  /** `FOLDER_PICK_PROTOCOL`: `by` asks for a folder, for one agent (`agentId`) or all; or shows request `requestId`. */
+  | { op: "access.pick"; by: string; byName: string; agentId?: string; agentName?: string; requestId?: string }
   | {
       op: "push";
       path: string;
@@ -3260,6 +3663,8 @@ export type MachineRequest = (
   | { op: "desktop.apps" }
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
+  /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
+  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }
   /** `requestId` and `publicKey`: what the answer is sealed to (`madePasswordAad`). */
@@ -3339,6 +3744,11 @@ export type MachineRequest = (
   | { op: "report.collect" }
   /** `EGRESS_SHARE_PROTOCOL`: one connection to `host`:`port`, its bytes on the data socket `streamId`. */
   | { op: "egress.dial"; streamId: string; host: string; port: number }
+  /** `EGRESS_PROXY_PROTOCOL`: this computer now borrows a person's internet (`on`) or no longer does. */
+  | { op: "egress.proxy"; on: boolean }
+  /** `CUSTOM_PROXY_PROTOCOL`: the proxy its agents use now (`url`, user and password included), or none. */
+  | { op: "proxy.set"; url: string | null }
+  | { op: "egress.only"; on: boolean }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3378,6 +3788,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "access.request",
   "access.reduce",
   "access.allow",
+  "access.pick",
   "browser.act",
   "browser.stop",
   "browser.stream.start",
@@ -3397,6 +3808,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "desktop.capture",
   "desktop.apps",
   "desktop.text",
+  "apps.run",
   "vault.key",
   "vault.password",
   "phone.claim",
@@ -3426,6 +3838,9 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "phone.power",
   "report.collect",
   "egress.dial",
+  "egress.proxy",
+  "proxy.set",
+  "egress.only",
 ];
 
 /** What each op answers with `ok: true`. */
@@ -3438,6 +3853,8 @@ export interface MachineReplies {
     canceled?: { killed: boolean };
     /** It ran as one merge with no card of its own: in `mergeRepos`, or approved (a saved rule, an agent that never asks). */
     merge?: MergeDone;
+    /** `OS_PERMISSIONS_PROTOCOL`: it failed for want of this OS permission, now asked on the computer. */
+    permission?: OsPermission;
   };
   /** `base64: null`: no such file. */
   read: { base64: string | null; size: number };
@@ -3497,6 +3914,7 @@ export interface MachineReplies {
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
+  "access.pick": { asked: true };
   /**
    * `agent-browser`'s own JSON answer: `success: false` with its `error` is a page-level failure (stale ref, covered
    * click). Protocol 45: `code` names a Vault refusal (`VAULT_TYPE_REFUSALS`).
@@ -3571,6 +3989,7 @@ export interface MachineReplies {
   "desktop.apps": { apps: { id: string; name: string; generic?: string }[] };
   /** The screen's text (trimmed, `DESKTOP_TEXT_MAX` at most), or `same`: the capture didn't change since the last read. */
   "desktop.text": { text: string } | { same: true };
+  "apps.run": AppsRunReply;
   /** Protocol 45: the key's id, its public key (raw P-256, base64) and when it stops opening anything (ISO). */
   "vault.key": { vaultKey: { keyId: string; publicKey: string; expiresAt: string } };
   "vault.password": { box: WireSecretBox };
@@ -3605,6 +4024,9 @@ export interface MachineReplies {
   "phone.power": { on: boolean };
   "report.collect": RunnerReportParts;
   "egress.dial": { connected: true };
+  "egress.proxy": { on: boolean };
+  "proxy.set": { on: boolean };
+  "egress.only": { on: boolean };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -3706,6 +4128,12 @@ export type ServerFrame =
        * socket whose connections go out through a computer a person lent (ADR 0237).
        */
       egressRelay?: boolean;
+      /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet through its loopback proxy (ADR 0237). */
+      egressProxy?: boolean;
+      /** `CUSTOM_PROXY_PROTOCOL`: the proxy its agents use (ADR 0262), user and password included. */
+      proxy?: string;
+      /** `EGRESS_ONLY_PROTOCOL`, a borrowing computer: its workspace uses only the lending computer's internet. */
+      egressOnly?: boolean;
       /**
        * The server runs each `mcp.call` once per `callId` and answers a copy with the first answer: a call cut by
        * a reconnect may be sent again. Absent (older servers): sent again it would run twice.
@@ -3818,6 +4246,11 @@ export type RunnerFrame =
   | { type: "executors.changed"; executors: NonNullable<RunnerInfo["executors"]> }
   /** What `hello.toolchains` said changed (an Apple team found, Xcode updated), whole. An older server drops it. */
   | { type: "toolchains.changed"; toolchains: RunnerToolchains }
+  /**
+   * `OS_PERMISSIONS_PROTOCOL`: the permissions it waits on changed (one asked, one allowed), whole. `allowed`: the
+   * ones that just ended because the person allowed them, so the agents that waited go on. An older runner omits it.
+   */
+  | { type: "permissions.changed"; permissions: PermissionNeed[]; allowed?: OsPermission[] }
   /** `CLI_COPIES_PROTOCOL`: a fetch of `cli` moved on (throttled), ended or failed. An older server drops it. */
   | { type: "cli.fetch"; cli: FetchName; fetch: CliFetchState }
   /** `PHONES_PROTOCOL`: the phones it reaches changed (one came or went, a state or a holder changed), whole. */
@@ -4090,6 +4523,8 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     };
     const models = name === "claude" || name === "codex" ? [] : parseCursorModels(e.models);
     if (models.length) out[name] = { ...out[name], models } as RunnerExecutorInfo;
+    const mcpServers = name === "claude" ? parseLocalMcpServers(e.mcpServers) : [];
+    if (mcpServers.length) out[name] = { ...out[name], mcpServers } as RunnerExecutorInfo;
   }
   if (isObject(v.broken)) {
     const broken: Partial<Record<CliName, string>> = {};
@@ -4229,6 +4664,34 @@ const cutJson = (v: unknown, max: number): unknown => {
   }
 };
 
+/** A turn's `timings` as a runner sent them, checked and cut; undefined when they aren't any. */
+function turnTimingsOf(v: unknown): BrainTurnTimings | undefined {
+  if (!isObject(v) || typeof v.warm !== "boolean") return undefined;
+  // A runner reports these itself: past a day it is a wrong clock, not a slow start, and would skew the percentiles
+  // (the counts share the bound, far above any real turn's).
+  const DAY_MS = 86_400_000;
+  const ms = (x: unknown) =>
+    finite(x) !== undefined && (x as number) >= 0 && (x as number) <= DAY_MS ? Math.round(x as number) : undefined;
+  const measures = BRAIN_TURN_MEASURES.flatMap((k) => {
+    const n = ms(v[k]);
+    return n === undefined ? [] : [[k, n] as const];
+  });
+  const evidence = Array.isArray(v.evidence)
+    ? v.evidence
+        .filter(isString)
+        .slice(0, BRAIN_LIMITS.evidenceLines)
+        .map((line) => line.slice(0, BRAIN_LIMITS.evidenceLine))
+    : [];
+  return {
+    warm: v.warm,
+    ...(!v.warm && (BRAIN_COLD_CAUSES as readonly unknown[]).includes(v.cold)
+      ? { cold: v.cold as BrainColdCause }
+      : {}),
+    ...Object.fromEntries(measures),
+    ...(evidence.length > 0 ? { evidence } : {}),
+  };
+}
+
 /** One `brain.event` event, checked and cut; null when it isn't one. */
 export function parseBrainEvent(v: unknown): WireBrainEvent | null {
   if (!isObject(v) || !isString(v.type)) return null;
@@ -4277,37 +4740,17 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
     case "done": {
       if (!isString(v.text)) return null;
       const session = isObject(v.session) && isString(v.session.id) ? { id: v.session.id.slice(0, 64) } : undefined;
-      // A runner reports these itself: past a day it is a wrong clock, not a slow start, and would skew the percentiles
-      // (the counts share the bound, far above any real turn's).
-      const DAY_MS = 86_400_000;
-      const ms = (x: unknown) =>
-        finite(x) !== undefined && (x as number) >= 0 && (x as number) <= DAY_MS ? Math.round(x as number) : undefined;
-      const t = isObject(v.timings) && typeof v.timings.warm === "boolean" ? v.timings : null;
-      const measures = t
-        ? BRAIN_TURN_MEASURES.flatMap((k) => {
-            const n = ms(t[k]);
-            return n === undefined ? [] : [[k, n] as const];
-          })
-        : [];
+      const timings = turnTimingsOf(v.timings);
       return {
         type: "done",
         text: v.text.slice(0, BRAIN_LIMITS.doneText),
         ...(session ? { session } : {}),
-        ...(t
-          ? {
-              timings: {
-                warm: t.warm as boolean,
-                ...(!t.warm && (BRAIN_COLD_CAUSES as readonly unknown[]).includes(t.cold)
-                  ? { cold: t.cold as BrainColdCause }
-                  : {}),
-                ...Object.fromEntries(measures),
-              },
-            }
-          : {}),
+        ...(timings ? { timings } : {}),
       };
     }
-    case "error":
+    case "error": {
       if (!isString(v.code)) return null;
+      const errorTimings = turnTimingsOf(v.timings);
       return {
         type: "error",
         code: v.code.slice(0, 64),
@@ -4318,7 +4761,9 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         ...(Number.isInteger(v.httpStatus) && (v.httpStatus as number) >= 100 && (v.httpStatus as number) <= 599
           ? { httpStatus: v.httpStatus as number }
           : {}),
+        ...(errorTimings ? { timings: errorTimings } : {}),
       };
+    }
     case "steer_read": {
       if (!Array.isArray(v.uuids)) return null;
       const uuids = v.uuids
@@ -4453,6 +4898,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(isObject(f.desktop) ? { desktop: parseDesktopInfo(f.desktop) } : {}),
         ...(isObject(f.terminal) ? { terminal: parseAvailability(f.terminal) } : {}),
         ...(isObject(f.desktopUse) ? { desktopUse: parseAvailability(f.desktopUse) } : {}),
+        ...(isObject(f.apps) ? { apps: parseAvailability(f.apps) } : {}),
         ...(f.mode === "system" ? { mode: "system" as const } : {}),
         ...(isObject(f.ownUsage) ? { ownUsage: parseOwnUsage(f.ownUsage) } : {}),
         ...(size ? { size } : {}),
@@ -4464,6 +4910,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(f.app === true ? { app: true as const } : {}),
         ...(Array.isArray(f.phones) ? { phones: parsePhones(f.phones) } : {}),
         ...(isObject(f.toolchains) ? { toolchains: parseToolchains(f.toolchains) } : {}),
+        ...(Array.isArray(f.permissions) ? { permissions: parsePermissionNeeds(f.permissions) } : {}),
         ...(isObject(f.holds) ? { holds: parseHolds(f.holds) } : {}),
       };
     }
@@ -4551,6 +4998,14 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       return isObject(f.executors) ? { type: "executors.changed", executors: parseExecutors(f.executors) } : null;
     case "toolchains.changed":
       return isObject(f.toolchains) ? { type: "toolchains.changed", toolchains: parseToolchains(f.toolchains) } : null;
+    case "permissions.changed":
+      return Array.isArray(f.permissions)
+        ? {
+            type: "permissions.changed",
+            permissions: parsePermissionNeeds(f.permissions),
+            ...(Array.isArray(f.allowed) ? { allowed: [...new Set(f.allowed.filter(isOsPermission))] } : {}),
+          }
+        : null;
     case "cli.fetch": {
       const cli = FETCH_NAMES.find((n) => n === f.cli);
       const fetch = parseCliFetchState(f.fetch);
@@ -5220,6 +5675,8 @@ export function parseMachineSize(v: unknown): MachineSize | null {
       ? { limit: { cpus: l.cpus, memoryGb: l.memoryGb } }
       : {};
   const room = parseTaskRoom(v.room);
+  const cpuModel = sizeName(v.cpuModel);
+  const system = sizeName(v.system);
   return {
     cpus: v.cpus,
     memoryGb: v.memoryGb,
@@ -5227,8 +5684,17 @@ export function parseMachineSize(v: unknown): MachineSize | null {
     ...limit,
     ...(taskLimit(v.maxTasks) ? { maxTasks: v.maxTasks } : {}),
     ...(room ? { room } : {}),
+    ...(cpuModel ? { cpuModel } : {}),
+    ...(inRange(v.cores, [1, v.cpus]) ? { cores: v.cores } : {}),
+    ...(system ? { system } : {}),
   };
 }
+
+/** `MachineSize.cpuModel` and `system`: one printable line of at most 80 characters, else none. */
+const sizeName = (v: unknown) => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  return s && /^[\p{L}\p{N}\p{P}\p{Zs}+]+$/u.test(s) ? s : undefined;
+};
 
 const taskLimit = (v: unknown): v is number => inRange(v, TASK_LIMIT_BOUNDS);
 
@@ -5315,6 +5781,7 @@ export function parseStreamControl(raw: string): StreamControl | null {
   if (f.type === "moved") return { type: "moved" };
   if (f.type === "mode" && (f.mode === "watch" || f.mode === "control")) return { type: "mode", mode: f.mode };
   if (f.type === "ack") return { type: "ack" };
+  if (f.type === "pause" || f.type === "resume") return { type: f.type };
   return null;
 }
 

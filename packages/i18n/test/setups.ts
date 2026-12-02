@@ -95,8 +95,19 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The computer step's plan offer: only where the workspace gets its own computer (`setupView`, as
     // `computerSetup.`) and waits for its first plan (ADR 0079).
     "onboarding.computer.payment.",
+    // The plan step's lead, and the team's photo after it: where the workspace waits for its first plan, so its
+    // computer is the Cloud's, always on (ADR 0264).
+    "onboarding.hire.lead",
+    "onboarding.celebrate.lead",
   ],
   selfhost: [
+    // The column's Settings menu names this computer "This server" only on the server the app runs here
+    // (`useLocalServerHere`, Sidebar.tsx `SettingsTile`).
+    "sidebarColumn.settingsServer",
+    // Settings › About's newer release and computers ahead: self-hosted servers only (`useServerUpdate`).
+    "settings.about.update.",
+    "settings.about.computersAhead_one",
+    "settings.about.computersAhead_other",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
     "shell.email.noMail",
     // Who read a piece of the workspace: off agentes.chat's own servers, whoever runs this one (`details.cloud`).
@@ -145,6 +156,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "onboarding.import.aiApp.private",
     // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
     "openOnPhone.localOnly",
+    "openOnPhone.localOnlyComputer",
     "openOnPhone.stepTailscale",
     // The same server where people invite (`auth-config.localOnly`).
     "invites.localOnly",
@@ -181,6 +193,12 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // No speech engine yet: Settings › Voice, a tab only a self-hosted server shows.
     "voice.settings.noEngineAsk",
     "voice.settings.noEngineHere",
+    // The microphone's first press with no engine (`speechState`): never on the Cloud, whose engines are always set.
+    "voice.setup.",
+    // The speech model on the server's own computer (`/api/app/speech-local`, 404 on the Cloud).
+    "voice.local.",
+    // The right hand's card to turn voice on: it asks only where voice doesn't become text (never on the Cloud).
+    "voice.offer.askOwner",
     // Deleting: computers people connected, and the person who set up the server, only a self-hosted server has.
     "deleteOrg.goes.computers",
     "deleteAccount.computers_one",
@@ -202,6 +220,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // the admins' line about it only where `ownerCreates` (false on agentes.chat, ADR 0156).
     "githubApp.server.",
     "githubApp.ownerHint",
+    // Agents check GitHub every minute only where GitHub's webhook can't reach the server (`githubPolls`: no webhook
+    // secret, or a private address), never on agentes.chat.
+    "githubApp.polled",
     // The same app as a line of Settings › Connectors: listed only where `setup` is there (its owner, off agentes.chat).
     "connectors.store.appMissing",
     "connectors.store.appLine",
@@ -250,11 +271,14 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "help.selfhost.run-on-your-computer.sections.10.blocks.4.list.3",
     "help.selfhost.run-on-your-computer.sections.10.blocks.4.list.4",
     "desktop.prefs.general.menuBarTitle",
+    // The first close's notice on a Mac (background.rs picks it there, `bodyTray` elsewhere).
+    "desktop.background.bodyMac",
+    // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
+    "desktop.permissionAsk.steps.",
     // The app icon's hint shows only in the Mac's desktop app (AppIconPicker.tsx): its Dock and Finder.
     "appIcon.hintMac",
     "desktop.prefs.updates.",
     "desktop.server.reveal",
-    "desktop.cover.tailnetUp",
     // The install guide: the Mac's steps and its Finder scenes show only in the Mac guide, and the download page's
     // "why it asks" names the Mac with Windows beside it.
     "install.mac.",
@@ -288,6 +312,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "mobile.devices.iphone.wifi.",
     // The iPhone setup window opens only on a Mac.
     "desktop.iphone.checkingStall",
+    // "Get this computer ready" names the menu bar only on a Mac (ReadySheet.tsx); Windows and Linux say the app's icon.
+    "desktop.sheets.ready.foldersDescMac",
   ],
 };
 
