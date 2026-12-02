@@ -107,7 +107,7 @@
     "packages/ui/src/sky/selection.ts",
     "packages/ui/src/sky/workspace.ts",
     "apps/server/runner/assets/start/start.css.txt",
-    "apps/mobile/src/features/launch/logic.ts",
+    "apps/mobile/src/features/launch/LaunchSplash.tsx",
     "apps/web/src/components/welcome.css",
     "apps/web/src/components/Sky.tsx"
   ]

@@ -39,7 +39,7 @@
   "overrides": {
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
-      "upstreamSha256": "cbdc8019999ddc9f1467c2020d118141c9202e5b865bcd6283e14c7026fcee3c"
+      "upstreamSha256": "c5a7623c10bc509568c2be31743ae2563111f578dbfc9051bd2cac0ac7225a6e"
     },
     "apps/mobile/test/recorder.test.ts": {
       "file": "override/apps/mobile/test/recorder.override-test.ts",
@@ -59,7 +59,7 @@
     },
     "apps/desktop/scripts/icons.ts": {
       "file": "override/apps/desktop/scripts/icons.ts",
-      "upstreamSha256": "a768ac06eb04cdf26d8971fbdc190e7b1051be16763c81fbac18f2e2194930e8"
+      "upstreamSha256": "8d46988815a5ba6498d20af5879e3662b0e9c8e861791d0a705e5d8178125e83"
     },
     "packages/setup/src/term.ts": {
       "file": "override/packages/setup/src/term.ts",
@@ -75,7 +75,7 @@
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "3daafdd5197dd1a717bf86093b6696f70ac25faa210244adcf927e74a7702166"
+      "upstreamSha256": "c194395068bbdcd841b708499f7efdb0d1f4f33c2c85afe00972e165f6d20219"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -128,10 +128,6 @@
     "apps/web/src/components/AuthLayout.tsx": {
       "file": "override/apps/web/src/components/AuthLayout.tsx",
       "upstreamSha256": "905614d2d3356cf029eefcb96af217b542bf0198c88742c6d5d289ab465cdbc8"
-    },
-    "apps/web/src/pages/OnboardingPage.tsx": {
-      "file": "override/apps/web/src/pages/OnboardingPage.tsx",
-      "upstreamSha256": "26d140bb5ceda89753485c9e058feda9393a328042813ab08df9a81aabbecc5b"
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
@@ -227,40 +223,40 @@
   },
   "patches": [
     {
-      "why": "first run: joining an existing workspace is the first place (no hosted cloud of our own)",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "onCloud(makeFirst ? \"/onboarding\" : \"/login\");",
-      "replace": "onConnect();"
+      "why": "first run: no hosted cloud of our own: the team's server is how one starts (in place of the cloud's sign-in)",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
+      "find": "              <>\n                <Button\n                  block\n                  size=\"lg\"\n                  className=\"dk-welcome__provider\"\n                  autoFocus\n                  loading={signing === \"google\"}\n                  onClick={() => signIn(\"google\")}\n                >\n                  <GoogleMark />\n                  {t(\"desktop.first.welcome.google\")}\n                </Button>\n                <Button\n                  block\n                  size=\"lg\"\n                  className=\"dk-welcome__provider\"\n                  loading={signing === \"apple\"}\n                  onClick={() => signIn(\"apple\")}\n                >\n                  <AppleMark />\n                  {t(\"desktop.first.welcome.apple\")}\n                </Button>\n                <Button\n                  block\n                  size=\"lg\"\n                  className=\"dk-welcome__provider\"\n                  loading={signing === \"email\"}\n                  onClick={() => signIn(\"email\")}\n                >\n                  <Icon name=\"mail\" size={18} />\n                  {t(\"desktop.first.welcome.email\")}\n                </Button>\n              </>\n",
+      "replace": "              <Button\n                block\n                size=\"lg\"\n                variant=\"primary\"\n                icon=\"globe\"\n                className=\"dk-welcome__provider\"\n                autoFocus\n                onClick={onCompany}\n              >\n                {t(\"desktop.first.welcome.company\")}\n              </Button>\n"
     },
     {
-      "why": "first run: the first place's title",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "title: p === \"cloud\" && makeFirst ? t(\"desktop.first.addCloud\") : t(`desktop.place.${p}`),",
-      "replace": "title: p === \"cloud\" ? t(\"desktop.connect.title\") : t(`desktop.place.${p}`),"
-    },
-    {
-      "why": "first run: the first place's line",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "description: t(`desktop.place.${p}Text`),",
-      "replace": "description: p === \"cloud\" ? t(\"desktop.connect.lead\") : t(`desktop.place.${p}Text`),"
-    },
-    {
-      "why": "first run: the first place's drawing is the team's server",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "<PlaceScene place={shown} computer={host.platform} shape=\"tall\" />",
-      "replace": "<PlaceScene place={shown === \"cloud\" ? \"box\" : shown} computer={host.platform} shape=\"tall\" />"
+      "why": "first run: nothing made on a cloud of ours while adding",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
+      "find": "  const makeFirst = adding && cloudSignedIn;\n",
+      "replace": "  const makeFirst = false && adding && cloudSignedIn;\n"
     },
     {
       "why": "first run: no hosted-cloud sign-up line",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
       "find": "{adding && !makeFirst && (",
       "replace": "{false && adding && !makeFirst && ("
     },
     {
-      "why": "first run: the join line is now the first place",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "        <span className=\"dk-help dk-choose__more\">\n          {t(\"desktop.place.haveOne\")}{\" \"}\n          <button type=\"button\" className=\"ac-link dk-link\" onClick={onConnect}>\n            {t(\"desktop.place.haveOneLink\")}\n          </button>\n        </span>\n",
+      "why": "first run: the team's server is the first way, not one of the others",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
+      "find": "              {\n                value: \"company\",\n                leading: <Icon name=\"globe\" size={20} />,\n                title: t(\"desktop.first.welcome.company\"),\n                description: t(\"desktop.first.welcome.companyText\"),\n                onSelect: onCompany,\n              },\n",
       "replace": ""
+    },
+    {
+      "why": "first run: the other ways' title only where there is one (running it here)",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
+      "find": "          <h2 className=\"dk-welcome__or\">{t(\"desktop.first.welcome.others\")}</h2>\n          <OptionLinks\n",
+      "replace": "          {canRunHere && <h2 className=\"dk-welcome__or\">{t(\"desktop.first.welcome.others\")}</h2>}\n          {canRunHere && <OptionLinks\n"
+    },
+    {
+      "why": "first run: the other ways only where there is one (running it here), its end",
+      "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
+      "find": "            ]}\n          />\n          <p className=\"dk-first__foot\">\n            {t(\"desktop.first.welcome.install\")}",
+      "replace": "            ]}\n          />}\n          <p className=\"dk-first__foot\">\n            {t(\"desktop.first.welcome.install\")}"
     },
     {
       "why": "server address examples use the product's name",
@@ -329,21 +325,15 @@
     },
     {
       "why": "privacy: usage statistics start off on a server set up on this computer (the server's TELEMETRY default is off too, serverDefaults)",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
+      "file": "apps/desktop/src/layer/first-run/RunHere.tsx",
       "find": "  const [usage, setUsage] = useState(true);\n",
       "replace": "  const [usage, setUsage] = useState(false);\n"
     },
     {
-      "why": "privacy: the first run's comment says usage statistics start off",
-      "file": "apps/desktop/src/windows/FirstRun.tsx",
-      "find": "usage statistics (on; as they were, for one that ran here before)",
-      "replace": "usage statistics (off; as they were, for one that ran here before)"
-    },
-    {
       "why": "privacy: before the app answers, the windows show usage statistics off",
       "file": "apps/desktop/src/control/local-server.ts",
-      "find": "  reach: false,\n  usage: true,\n  installedVersion: null,\n",
-      "replace": "  reach: false,\n  usage: false,\n  installedVersion: null,\n"
+      "find": "  reachHealth: \"off\",\n  usage: true,\n  installedVersion: null,\n",
+      "replace": "  reachHealth: \"off\",\n  usage: false,\n  installedVersion: null,\n"
     },
     {
       "why": "privacy: the desktop reads usage statistics as on only when .env says so (unset is off, as this build's server reads it)",
@@ -378,14 +368,14 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the line, English",
       "file": "packages/i18n/src/en.ts",
-      "find": "    /** Under Let it join, in a workspace with its own computer. */\n    shareInternetJoin:\n      \"The agents will also open websites through this computer's internet, so sites see your location. You can turn it off on its page.\",\n",
-      "replace": "    /** In a workspace with its own computer: this build lends no internet (ADR 0237), said where the switch was. */\n    shareInternetJoin: \"In Proa, this computer doesn't lend its internet to agents.\",\n"
+      "replace": "    shareInternetJoin: \"In Proa, this computer doesn't lend its internet to agents.\",\n",
+      "pattern": "    shareInternetJoin:\\n      \"(?:[^\"\\\\\\n]|\\\\.)*\",\\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the line, Portuguese",
       "file": "packages/i18n/src/pt-BR.ts",
-      "find": "    shareInternetJoin:\n      \"Os agentes também vão abrir sites pela internet deste computador, então os sites veem a sua localização. Você pode desligar na página dele.\",\n",
-      "replace": "    shareInternetJoin: \"Na Proa, este computador não empresta a internet aos agentes.\",\n"
+      "replace": "    shareInternetJoin: \"Na Proa, este computador não empresta a internet aos agentes.\",\n",
+      "pattern": "    shareInternetJoin:\\n      \"(?:[^\"\\\\\\n]|\\\\.)*\",\\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the line, de",
@@ -462,8 +452,8 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the desktop's row, no switch",
       "file": "apps/desktop/src/windows/InternetRow.tsx",
-      "find": "import type { ComputerDevice } from \"@agenteschat/client\";\nimport { errorText } from \"@agenteschat/client/lib/errors\";\nimport { Icon, Switch } from \"@agenteschat/ui\";\nimport { useEffect, useState } from \"react\";\nimport { useTranslation } from \"react-i18next\";\nimport { useHost } from \"../app\";\nimport { siteApi } from \"../control/devices\";\nimport { hintFor, PrefRow } from \"../ui/settings\";\n\n/**\n * \"Agents use this computer's internet\" (ADR 0237): the workspace's own computer opens websites through this one's\n * connection while it is on. Its owner turns it on; on, it says so in a line that stays in sight. Nothing in a\n * workspace without its own computer (`shareInternet` null).\n */\nexport function InternetRow({\n  server,\n  orgId,\n  computer,\n  onChanged,\n}: {\n  server: string;\n  orgId: string;\n  computer: ComputerDevice;\n  onChanged?: () => Promise<void> | void;\n}) {\n  const { t, i18n } = useTranslation();\n  const host = useHost();\n  const [on, setOn] = useState(computer.shareInternet?.on ?? false);\n  const [saving, setSaving] = useState(false);\n  const [failed, setFailed] = useState<string | null>(null);\n  useEffect(() => setOn(computer.shareInternet?.on ?? false), [computer.shareInternet?.on]);\n  if (!computer.shareInternet) return null;\n  const id = `internet-${computer.id}`;\n  const title = t(\"desktop.pair.internet\");\n  const owner = computer.mayManage;\n  const save = async (next: boolean) => {\n    setSaving(true);\n    setFailed(null);\n    try {\n      await siteApi(host, server).devices.updateComputer(orgId, computer.id, { shareInternet: next });\n      setOn(next);\n      await onChanged?.();\n    } catch (err) {\n      setFailed(errorText(t, err, i18n.language));\n    } finally {\n      setSaving(false);\n    }\n  };\n  return (\n    <PrefRow\n      lead={\n        <span className=\"dk-logo\">\n          <Icon name=\"globe\" size={16} />\n        </span>\n      }\n      htmlFor={id}\n      title={title}\n      hint={hintFor(t, title, t(\"desktop.pair.internetHint\"))}\n      desc={failed ?? (on ? t(\"desktop.pair.internetOn\") : t(\"desktop.pair.internetOff\"))}\n      end={\n        <Switch\n          id={id}\n          aria-describedby={`${id}-hint`}\n          checked={on}\n          disabled={saving || !owner}\n          onCheckedChange={(next) => void save(next)}\n        />\n      }\n    />\n  );\n}\n\n",
-      "replace": "import type { ComputerDevice } from \"@agenteschat/client\";\nimport { Icon } from \"@agenteschat/ui\";\nimport { useEffect, useState } from \"react\";\nimport { useTranslation } from \"react-i18next\";\nimport { useHost } from \"../app\";\nimport { siteApi } from \"../control/devices\";\nimport { PrefRow } from \"../ui/settings\";\n\n/**\n * \"Agents use this computer's internet\" (ADR 0237): this build lends none (its runner answers every `egress.dial`\n * with `no_slot`), so the row has no switch and one line says so (`devices.shareInternetJoin`, `@agenteschat/i18n`).\n * Nothing in a workspace without its own computer (`shareInternet` null).\n */\nexport function InternetRow({\n  computer,\n}: {\n  server: string;\n  orgId: string;\n  computer: ComputerDevice;\n  onChanged?: () => Promise<void> | void;\n}) {\n  const { t } = useTranslation();\n  if (!computer.shareInternet) return null;\n  return (\n    <PrefRow\n      lead={\n        <span className=\"dk-logo\">\n          <Icon name=\"globe\" size={16} />\n        </span>\n      }\n      desc={t(\"devices.shareInternetJoin\")}\n    />\n  );\n}\n\n"
+      "replace": "import type { ComputerDevice } from \"@agenteschat/client\";\nimport { Icon } from \"@agenteschat/ui\";\nimport { useEffect, useState } from \"react\";\nimport { useTranslation } from \"react-i18next\";\nimport { useHost } from \"../app\";\nimport { siteApi } from \"../control/devices\";\nimport { PrefRow } from \"../ui/settings\";\n\n/**\n * \"Agents use this computer's internet\" (ADR 0237): this build lends none (its runner answers every `egress.dial`\n * with `no_slot`, `@agenteschat/adapters`), so the row has no switch and one line says so (`devices.shareInternetJoin`, `@agenteschat/i18n`).\n * Nothing in a workspace without its own computer (`shareInternet` null).\n */\nexport function InternetRow({\n  computer,\n}: {\n  server: string;\n  orgId: string;\n  computer: ComputerDevice;\n  onChanged?: () => Promise<void> | void;\n}) {\n  const { t } = useTranslation();\n  if (!computer.shareInternet) return null;\n  return (\n    <PrefRow\n      lead={\n        <span className=\"dk-logo\">\n          <Icon name=\"globe\" size={16} />\n        </span>\n      }\n      desc={t(\"devices.shareInternetJoin\")}\n    />\n  );\n}\n\n$1",
+      "pattern": "import type \\{ ComputerDevice \\}[\\s\\S]*?\\n\\}\\n\\n(/\\*\\* The row for a computer paired a moment ago)"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page imports",
@@ -478,6 +468,12 @@
       "replace": "  spillOfUse,\n"
     },
     {
+      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page imports, the hint",
+      "file": "apps/web/src/components/devices/DevicePage.tsx",
+      "find": "  SPILL_USES,\n  shareInternetHint,\n",
+      "replace": "  SPILL_USES,\n"
+    },
+    {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page, nothing to pick",
       "file": "apps/web/src/components/devices/DevicePage.tsx",
       "find": "  const lending = lendingDevice(devices.data?.devices);\n  const internet = d.shareInternet;\n  // Someone else's lends now: its owner may pick this one instead (on again moves it first).\n  const mayPick = internet?.on === true && !internet.inUse && lending !== null && owner;\n",
@@ -486,50 +482,32 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page, one line and no switch",
       "file": "apps/web/src/components/devices/DevicePage.tsx",
-      "find": "          {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n          {internet && (d.mayManage || internet.on) && (\n            <PrefRow\n              id=\"dv-pc-internet\"\n              icon=\"globe\"\n              label={t(\"devices.shareInternet\")}\n              hint={t(\"devices.shareInternetHint\")}\n              status={shareInternetText(t, d, lending)}\n              {...(mayPick\n                ? {\n                    // Beside a button the row's words are no label: the switch names itself.\n                    actions: (\n                      <>\n                        <Button size=\"sm\" onClick={() => save({ id: d.id, shareInternet: true })}>\n                          {t(\"devices.shareInternetPick\")}\n                        </Button>\n                        <Switch\n                          id=\"dv-pc-internet-switch\"\n                          aria-label={t(\"devices.shareInternet\")}\n                          checked\n                          onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                        />\n                      </>\n                    ),\n                  }\n                : {\n                    control: (\n                      <Switch\n                        id=\"dv-pc-internet-switch\"\n                        checked={internet.on}\n                        disabled={!d.mayManage || (!owner && !internet.on)}\n                        onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                      />\n                    ),\n                  })}\n            />\n          )}\n",
+      "find": "          {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n          {internet && (d.mayManage || internet.on) && (\n            <PrefRow\n              id=\"dv-pc-internet\"\n              icon=\"globe\"\n              label={t(\"devices.shareInternet\")}\n              hint={shareInternetHint(t, auth.data)}\n              status={shareInternetText(t, d, lending)}\n              {...(mayPick\n                ? {\n                    // Beside a button the row's words are no label: the switch names itself.\n                    actions: (\n                      <>\n                        <Button size=\"sm\" onClick={() => save({ id: d.id, shareInternet: true })}>\n                          {t(\"devices.shareInternetPick\")}\n                        </Button>\n                        <Switch\n                          id=\"dv-pc-internet-switch\"\n                          aria-label={t(\"devices.shareInternet\")}\n                          checked\n                          onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                        />\n                      </>\n                    ),\n                  }\n                : {\n                    control: (\n                      <Switch\n                        id=\"dv-pc-internet-switch\"\n                        checked={internet.on}\n                        disabled={!d.mayManage || (!owner && !internet.on)}\n                        onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                      />\n                    ),\n                  })}\n            />\n          )}\n          {/* Under the switch while it lends: nothing of the agents' goes their usual way, AI calls included. Its\n              owner's to turn on, as the switch is; an admin may only turn it off. */}\n          {internet?.on && internet.only !== undefined && (d.mayManage || internet.only) && (\n            <PrefRow\n              id=\"dv-pc-internet-only\"\n              nested\n              label={t(\"devices.shareInternetOnly\")}\n              hint={t(\"devices.shareInternetOnlyHint\")}\n              control={\n                <Switch\n                  id=\"dv-pc-internet-only-switch\"\n                  checked={internet.only}\n                  disabled={!d.mayManage || (!owner && !internet.only)}\n                  onCheckedChange={(on) => save({ id: d.id, internetOnly: on })}\n                />\n              }\n            />\n          )}\n",
       "replace": "          {/* This build lends no internet (ADR 0237: its runner refuses every egress.dial): one line, no switch. */}\n          {internet && <PrefRow id=\"dv-pc-internet\" icon=\"globe\" label={t(\"devices.shareInternetJoin\")} />}\n"
     },
     {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, nothing to choose",
+      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, nothing to choose (its import)",
       "file": "apps/web/src/pages/ConnectPage.tsx",
-      "find": "  /** Its internet for the workspace's own computer (ADR 0237): on unless the person turns it off here. */\n  const [lend, setLend] = useState(true);\n",
-      "replace": ""
+      "find": "import { joinLends, lendsInternet, shareInternetHint } from \"@agenteschat/client/lib/devices\";",
+      "replace": "import { joinLends, lendsInternet } from \"@agenteschat/client/lib/devices\";"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, nothing to save",
       "file": "apps/web/src/pages/ConnectPage.tsx",
-      "find": "                      ...(lends && !lend ? { shareInternet: false } : {}),\n",
+      "find": "                      ...(lends && lend !== lendDefault ? { shareInternet: lend } : {}),\n",
       "replace": ""
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, one line and no switch",
       "file": "apps/web/src/pages/ConnectPage.tsx",
-      "find": "              {lends && (\n                <PrefRow\n                  id=\"connect-internet\"\n                  icon=\"globe\"\n                  label={t(\"devices.shareInternet\")}\n                  hint={t(\"devices.shareInternetHint\")}\n                  control={<Switch checked={lend} onCheckedChange={setLend} />}\n                />\n              )}\n",
+      "find": "              {lends && (\n                <PrefRow\n                  id=\"connect-internet\"\n                  icon=\"globe\"\n                  label={t(\"devices.shareInternet\")}\n                  hint={shareInternetHint(t, auth.data)}\n                  control={<Switch checked={lend} onCheckedChange={setLend} />}\n                />\n              )}\n",
       "replace": "              {lends && <PrefRow id=\"connect-internet\" icon=\"globe\" label={t(\"devices.shareInternetJoin\")} />}\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page, one line and no switch",
       "file": "apps/mobile/src/features/devices/ComputerSection.tsx",
-      "find": "            {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n            {d.shareInternet && (d.mayManage || sharing) ? (\n              <GroupedRow\n                label={t(\"devices.shareInternet\")}\n                labelLines={2}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"devices.shareInternet\") }),\n                  text: t(\"devices.shareInternetHint\"),\n                }}\n                sub={shareInternetText(t, d, lending) ?? undefined}\n                toggle={sharing}\n                disabled={!d.mayManage || (!mine && !sharing)}\n                onPress={() => share.mutate(!sharing, { onError: shareFailed })}\n                {...(mayPick\n                  ? {\n                      below: (\n                        <Button\n                          size=\"sm\"\n                          variant=\"secondary\"\n                          label={t(\"devices.shareInternetPick\")}\n                          onPress={() => share.mutate(true, { onError: shareFailed })}\n                        />\n                      ),\n                    }\n                  : {})}\n              />\n            ) : null}\n",
+      "find": "            {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n            {d.shareInternet && (d.mayManage || sharing) ? (\n              <GroupedRow\n                label={t(\"devices.shareInternet\")}\n                labelLines={2}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"devices.shareInternet\") }),\n                  text: shareInternetHint(t, auth.data),\n                }}\n                sub={shareInternetText(t, d, lending) ?? undefined}\n                toggle={sharing}\n                disabled={!d.mayManage || (!mine && !sharing)}\n                onPress={() => share.mutate(!sharing, { onError: shareFailed })}\n                {...(mayPick\n                  ? {\n                      below: (\n                        <Button\n                          size=\"sm\"\n                          variant=\"secondary\"\n                          label={t(\"devices.shareInternetPick\")}\n                          onPress={() => share.mutate(true, { onError: shareFailed })}\n                        />\n                      ),\n                    }\n                  : {})}\n              />\n            ) : null}\n            {/* Under the switch while it lends: nothing goes the usual way, AI included. Its owner's to turn on. */}\n            {sharing && d.shareInternet?.only !== undefined && (d.mayManage || onlyLent) ? (\n              <GroupedRow\n                depth={1}\n                label={t(\"devices.shareInternetOnly\")}\n                labelLines={2}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"devices.shareInternetOnly\") }),\n                  text: t(\"devices.shareInternetOnlyHint\"),\n                }}\n                toggle={onlyLent}\n                disabled={!d.mayManage || (!mine && !onlyLent)}\n                onPress={() => shareOnly.mutate(!onlyLent, { onError: shareFailed })}\n              />\n            ) : null}\n",
       "replace": "            {/* This build lends no internet (ADR 0237: its runner refuses every egress.dial): one line, no switch. */}\n            {d.shareInternet ? <GroupedRow label={t(\"devices.shareInternetJoin\")} labelLines={3} /> : null}\n"
-    },
-    {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page imports",
-      "file": "apps/mobile/src/features/devices/ComputerSection.tsx",
-      "find": "import {\n  lendingDevice,\n  mayChangeTasks,\n  SPILL_USES,\n  type SpillUse,\n  shareInternetText,\n  spillOfUse,\n",
-      "replace": "import {\n  mayChangeTasks,\n  SPILL_USES,\n  type SpillUse,\n  spillOfUse,\n"
-    },
-    {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page, no switch to save",
-      "file": "apps/mobile/src/features/devices/ComputerSection.tsx",
-      "find": "  const share = useDeviceMutation((api, orgId, on: boolean) =>\n    api.devices.updateComputer(orgId, d.id, { shareInternet: on }),\n  );\n  const lending = lendingDevice(useDevices().data?.devices);\n",
-      "replace": ""
-    },
-    {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page, nothing to pick",
-      "file": "apps/mobile/src/features/devices/ComputerSection.tsx",
-      "find": "  const sharing = (share.isPending ? share.variables : undefined) ?? d.shareInternet?.on ?? false;\n  const mine = d.ownerUserId === meId;\n  // Someone else's lends now: its owner may pick this one instead (on again moves it first).\n  const mayPick = sharing && !share.isPending && !d.shareInternet?.inUse && lending !== null && mine;\n  const shareFailed = (err: unknown) => toast({ title: errorText(t, err), icon: \"x\" });\n",
-      "replace": "  const mine = d.ownerUserId === meId;\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the server offers no relay, import",
@@ -540,8 +518,14 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the server offers no relay to the workspace's computer",
       "file": "packages/engine/src/machine-hub.ts",
-      "find": "      ...(machine.kind === \"managed\" && frame.protocol >= EGRESS_SHARE_PROTOCOL ? { egressRelay: true } : {}),\n",
-      "replace": "      // No `egressRelay` (ADR 0237): this build lends no internet, so the workspace's computer never asks for it.\n"
+      "find": "    const relays = machine.kind === \"managed\" && frame.protocol >= EGRESS_SHARE_PROTOCOL;\n",
+      "replace": "    // No `egressRelay` (ADR 0237): this build lends no internet, so the workspace's computer never asks for it.\n    const relays = false;\n"
+    },
+    {
+      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): nothing on a self-hosted server borrows (its own computer, server boxes, its reads of web pages)",
+      "file": "apps/server/src/start.ts",
+      "find": "  setServerLending(config.MACHINE_PROVISIONING !== \"external\");\n",
+      "replace": "  // This build lends no internet (ADR 0237): no computer, nor this server's own reads of web pages, borrows any.\n  setServerLending(false);\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the web test of the computer's page, its name",
@@ -564,8 +548,20 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone test of the computer's page",
       "file": "apps/mobile/test/features/egress-share.test.ts",
-      "find": "  // Shown where there is something to lend to, and to whoever may change it or while it is on.\n  expect(computer).toContain(\"d.shareInternet && (d.mayManage || sharing)\");\n  expect(computer).toContain('label={t(\"devices.shareInternet\")}');\n  expect(computer).toContain(\"sub={shareInternetText(t, d, lending) ?? undefined}\");\n  // Its owner turns it on; an admin may only turn it off.\n  expect(computer).toContain(\"disabled={!d.mayManage || (!mine && !sharing)}\");\n  // The pending value shows at once; on again picks it first, its owner's alone.\n  expect(computer).toContain(\"(share.isPending ? share.variables : undefined) ?? d.shareInternet?.on ?? false\");\n  expect(computer).toContain('label={t(\"devices.shareInternetPick\")}');\n  expect(computer).toContain(\"lending !== null && mine\");\n",
+      "find": "  // Shown where there is something to lend to, and to whoever may change it or while it is on.\n  expect(computer).toContain(\"d.shareInternet && (d.mayManage || sharing)\");\n  expect(computer).toContain('label={t(\"devices.shareInternet\")}');\n  expect(computer).toContain(\"sub={shareInternetText(t, d, lending) ?? undefined}\");\n  // What goes through it depends on the server: all TCP on the Cloud, what follows proxy settings on one's own.\n  expect(computer).toContain(\"text: shareInternetHint(t, auth.data),\");\n  // Its owner turns it on; an admin may only turn it off.\n  expect(computer).toContain(\"disabled={!d.mayManage || (!mine && !sharing)}\");\n  // The pending value shows at once; on again picks it first, its owner's alone.\n  expect(computer).toContain(\"(share.isPending ? share.variables : undefined) ?? d.shareInternet?.on ?? false\");\n  expect(computer).toContain('label={t(\"devices.shareInternetPick\")}');\n  expect(computer).toContain(\"lending !== null && mine\");\n",
       "replace": "  // This build lends none: where there is something to lend to, one line and no switch.\n  expect(computer).toContain(\n    '{d.shareInternet ? <GroupedRow label={t(\"devices.shareInternetJoin\")} labelLines={3} /> : null}',\n  );\n  expect(computer).not.toContain('label={t(\"devices.shareInternet\")}');\n"
+    },
+    {
+      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone test of use only this computer's internet",
+      "file": "apps/mobile/test/features/egress-share.test.ts",
+      "find": "  expect(computer).toContain(\n    \"{sharing && d.shareInternet?.only !== undefined && (d.mayManage || onlyLent) ? ( <GroupedRow depth={1}\",\n  );\n  expect(computer).toContain('label={t(\"devices.shareInternetOnly\")}');\n  expect(computer).toContain('text: t(\"devices.shareInternetOnlyHint\"),');\n  // Its owner turns it on; an admin may only turn it off.\n  expect(computer).toContain(\"disabled={!d.mayManage || (!mine && !onlyLent)}\");\n  expect(computer).toContain(\"api.devices.updateComputer(orgId, d.id, { internetOnly: on })\");\n",
+      "replace": "  // This build lends none, so there is nothing to use only.\n  expect(computer).not.toContain('label={t(\"devices.shareInternetOnly\")}');\n"
+    },
+    {
+      "why": "privacy: no browser asks GitHub for the upstream's server releases (#1629): they are not this build's, whose versions are its own tags",
+      "file": "packages/client/src/api/http-client.ts",
+      "find": "      serverRelease: () => fetchServerRelease(options.fetch ?? ((input, init) => fetch(input, init))),\n",
+      "replace": "      // This build asks nobody for releases (the upstream's are not its own): no call, no notice.\n      serverRelease: async () => null,\n"
     },
     {
       "why": "presence badge: a round disc instead of the agent's body with its cut corner (web and phone share the cells)",
@@ -836,8 +832,8 @@
     {
       "why": "agent look: the phone's framed agent gets its ring",
       "file": "apps/mobile/src/agent/AgentAvatar.tsx",
-      "find": "  });\n  return compile(rec.commands);\n}",
-      "replace": "  });\n  if (frame) drawPorthole(asCtx(rec), size);\n  return compile(rec.commands);\n}",
+      "find": "  rec.restore();\n  return compile(rec.commands);\n}",
+      "replace": "  rec.restore();\n  if (frame) drawPorthole(asCtx(rec), size);\n  return compile(rec.commands);\n}",
       "count": 1
     },
     {

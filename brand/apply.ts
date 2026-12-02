@@ -322,8 +322,8 @@ export interface LogoProps {`,
   {
     rule: "OAuth: name without punctuation",
     file: "packages/engine/src/connectors/oauth-mcp.ts",
-    find: 'register("agentes chat")',
-    replace: `register(${JSON.stringify(NAME.replace(/[^\w -]/g, " ").trim())})`,
+    find: 'name = "agentes chat";',
+    replace: `name = ${JSON.stringify(NAME.replace(/[^\w -]/g, " ").trim())};`,
   },
   // Server error page: the wordmark beside the symbol.
   {
@@ -363,10 +363,10 @@ export interface LogoProps {`,
   {
     rule: "desktop: cover wordmark",
     file: "apps/desktop/cover.html",
-    find: ">agentes<span>.chat</span></p>",
-    replace: `>${NAME}</p>`,
+    find: 'aria-label="agentes.chat">agentes<span>.chat</span></span>',
+    replace: `aria-label=${JSON.stringify(NAME)}>${NAME}</span>`,
   },
-  // Mobile: app name and splash wordmark.
+  // Mobile: app name and the splash's name for screen readers (it draws no wordmark since the splash of 2026-11-28).
   {
     rule: "mobile: app name",
     file: "apps/mobile/app.config.ts",
@@ -375,10 +375,11 @@ export interface LogoProps {`,
     replace: `name: variant === "production" ? ${JSON.stringify(NAME)} : \`${NAME} \${variant}\``,
   },
   {
-    rule: "mobile: splash wordmark",
+    rule: "mobile: splash name",
     file: "apps/mobile/src/features/launch/LaunchSplash.tsx",
-    find: /(\n\s*)agentes\n\s*<RNText allowFontScaling=\{false\} style=\{styles\.dot\}>\n\s*\.chat\n\s*<\/RNText>/,
-    replace: `$1${NAME}`,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Match the source template literally, without interpolation.
+    find: 'accessibilityLabel={lineText ? `agentes.chat. ${lineText}` : "agentes.chat"}',
+    replace: `accessibilityLabel={lineText ? \`${NAME}. \${lineText}\` : ${JSON.stringify(NAME)}}`,
   },
 ];
 if (brand.scheme) {
