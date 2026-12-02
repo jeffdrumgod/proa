@@ -65,7 +65,7 @@ The alternatives considered:
 4. **The session is the window's cookie, host only.** Access sets `CF_Authorization` on the server's host, which the
    window's requests and same-origin WebSockets carry, and which the desktop app's own requests already forward
    (ADR 0154). Every server keeps its own.
-5. **The welcome window and Preferences learn that a gate stands there.** When their own check fails as unreachable,
+5. **The first run and Settings learn that a gate stands there.** When their own check fails as unreachable,
    Rust asks the server without following redirects (`server_behind_gate`); a gate's refusal means the server is
    used (`behind-gate`) and checked again from the window, once signed in.
 6. **The runner gets the session from the app, in memory only.** The app reads `CF_Authorization` for the runner's
@@ -84,9 +84,9 @@ The alternatives considered:
 8. **A refusal is told once.** A request Access turns away comes back as it was answered; a socket that closed before
    it opened asks `/api/health` whether a gate turned it away. Either way the runner says `gate.required` once until
    new credentials come, and the app sends a newer session the window holds, or opens the window on that server,
-   where Access asks for the sign-in again. The app's own requests to the server (`with_session`: Preferences, the
-   welcome window's pairing card) read a gate's refusal as "signed out".
-9. **Signing out of a server ends the gate's session in the app too.** Preferences › Servers › Sign out takes the
+   where Access asks for the sign-in again. The app's own requests to the server (`with_session`: Settings, the
+   pairing card) read a gate's refusal as "signed out".
+9. **Signing out of a server ends the gate's session in the app too.** Settings › Servers › Sign out takes the
    server's `CF_Authorization` with its other cookies, and the cookies of the Access team that issued it (the JWT's
    `iss`) from the window, so the next sign-in asks for the PIN again; every runner that was handed that session gets
    `gate.set` with no token. Nothing is asked of Access: the person's session in the system browser and in other

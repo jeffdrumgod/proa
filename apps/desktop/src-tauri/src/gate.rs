@@ -18,7 +18,7 @@ use crate::gate_cloudflare as cloudflare;
 
 /// A sign-in left half done stops counting after this: the gate's pages no longer stay in the window.
 const LOGIN_LIFETIME: Duration = Duration::from_secs(15 * 60);
-/// How long the welcome window's question waits for the server's answer.
+/// How long the first run's question waits for the server's answer.
 const ASK_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// The gate's sign-in going on in the main window, a page of the server asked for meanwhile, and what each runner
@@ -159,7 +159,7 @@ pub fn hand_to_runners(app: &AppHandle, cookies: Option<&[Cookie<'static>]>) {
     }
 }
 
-/// The person signed out of `server` (Preferences › Servers): its runners forget the session they were handed.
+/// The person signed out of `server` (Settings › Servers): its runners forget the session they were handed.
 /// The window's cookies go with the server's own (`sign_out_cookie`).
 pub fn signed_out(app: &AppHandle, server: &str) {
     let Ok(origin) = Url::parse(server).map(|u| u.origin().ascii_serialization()) else { return };
@@ -254,7 +254,7 @@ pub fn recheck_open(app: &AppHandle, agent: &ureq::Agent, site: &str, cookie: &s
 }
 
 /// Whether a gate stands in front of `server` (an origin) and wants its sign-in: asked without following the
-/// redirect, so nothing reaches the gate's pages. The welcome window and Preferences ask it when their own check
+/// redirect, so nothing reaches the gate's pages. The app's own screens (ADR 0265) ask it when their own check
 /// (`GET /api/instance` from the app's pages, another origin, which the gate's redirect never answers) failed.
 fn behind_gate(server: &str) -> bool {
     let Ok(url) = Url::parse(server) else { return false };
@@ -270,9 +270,9 @@ fn behind_gate(server: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn server_behind_gate(window: tauri::Window, server: String) -> Result<bool, String> {
-    if !matches!(window.label(), "prefs" | "welcome") {
-        return Err("only Preferences and the welcome window ask this".into());
+pub async fn server_behind_gate(webview: tauri::Webview, server: String) -> Result<bool, String> {
+    if webview.label() != "main-app" {
+        return Err("only the app's own screens ask this".into());
     }
     tauri::async_runtime::spawn_blocking(move || behind_gate(&server)).await.map_err(|e| e.to_string())
 }
