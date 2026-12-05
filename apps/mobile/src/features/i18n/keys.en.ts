@@ -112,6 +112,15 @@ export const featureKeysEn = {
     search: "Search",
     withCount: "{{label}}, {{count}}",
   },
+  /** The iPhone's bottom toolbar (iOS 26 on): the button whose menu opens the places, each in a sheet. */
+  dock: {
+    goTo: "Go to",
+    /**
+     * The button's name for VoiceOver with what waits on you ("Go to, 3 waiting for you"): `label` is goTo, `waiting`
+     * the count in words (mission.waitingYou). The separator is the language's own, as in tabs.withCount.
+     */
+    goToWaiting: "{{label}}, {{waiting}}",
+  },
   home: {
     greeting: {
       morning: "Good morning, {{name}}",
@@ -661,7 +670,7 @@ export const featureKeysEn = {
       tonight: "Tonight",
       tomorrowMorning: "Tomorrow morning",
     },
-    custom: "Pick a time…",
+    custom: "Pick a time",
     tomorrow: "Tomorrow",
     todayAt: "Today, {{time}}",
     tomorrowAt: "Tomorrow, {{time}}",
@@ -1179,6 +1188,7 @@ export const featureKeysEn = {
       notifications: "alerts, push, badges",
       approvals: "approve, delegate",
       start: "open, home, first screen",
+      homeLayout: "home, sections, hide, order, widgets, favorites",
       activity: "tools, what agents did",
       chatLook: "bubbles, messages, conversation",
       wallpaper: "background, wallpaper, photo",
@@ -1205,6 +1215,25 @@ export const featureKeysEn = {
       import: "export, import, migrate",
       audit: "log, history",
     },
+  },
+  /** Você › Personalizar Conversas: which of Conversas' parts show and in what order (`HomeLayoutPage`). */
+  homeLayout: {
+    title: "Customize Chats",
+    top: "At the top",
+    field: "{{name}}'s field",
+    fieldHint: "To talk to {{name}} under the title",
+    parts: "What shows",
+    widgetsHint: "Your agents' widgets",
+    always: "Always",
+    hint: "Hold the handle and drag to change the order. The list of chats always shows. Applies to this phone.",
+    reset: "Back to default",
+    /** What VoiceOver says a row's handle does. */
+    move: "Move {{name}}",
+    /** A part's header, held: the menu's first action, and the toast after it (with Undo). */
+    hide: "Hide from Chats",
+    hidden: "{{name}} is off Chats",
+    /** What a screen reader says the hold on a part's header does. */
+    options: "{{name}} options",
   },
   me: {
     title: "You",
@@ -1307,17 +1336,20 @@ export const featureKeysEn = {
     /** The sheet from holding the workspace's mark in the bar, and its shorter words (ADR 0154). */
     workspacesHoldHint: "Hold to switch workspace",
     workspacesSheetFoot: "You stay signed in to all of them. Each one's notices reach you here.",
-    addWorkspaceTeamShort: "Join your team's server",
+    addWorkspaceTeamShort: "Sign in to a server",
     addWorkspaceTeamSubShort: "Address or the computer's QR code",
     addWorkspaceFoot: "You don't leave any workspace.",
-    /** Another account on the server the app is on, signed in beside this one (ADR 0183). */
-    addAccount: "Sign in to another account",
-    addAccountSub: "On {{host}}, without leaving this one",
+    /** Another account on the server the app is on, signed in beside this one (ADR 0183): another person's sign-in. */
+    addAccount: "Add another account",
+    addAccountSub: "Someone else's sign-in on {{host}}, next to yours",
     /** In Workspaces, under an account of this phone that has no workspace. */
     accountNoWorkspace: "No workspace yet",
-    teamServerLeadShort: "What your team opens in the browser.",
-    /** The team server's screen: the question is the title, in two lines on the sign-in's ruler. */
-    teamServerQuestion: "What's your team's address?",
+    teamServerLeadShort: "The one you open in the browser.",
+    /**
+     * The screen to sign in to a server by its address (the person's own or their team's, never "your team's"): the
+     * question is the title, in two lines on the sign-in's ruler.
+     */
+    teamServerQuestion: "What's the server's address?",
     /** Conta's "Sign in on a computer" (the web's Open on another device › Computer). {{ask}}: `auth.code.ask`. */
     computerSignIn: {
       title: "Sign in on a computer",
@@ -1658,7 +1690,7 @@ export const featureKeysEn = {
       /** Repetição's value for a rule only the written phrase says (every 2 weeks, several times a day…). */
       custom: "Your own way",
       /** The last choice under Repetição: the phrase field opens for anything the rows don't hold. */
-      write: "Write it your way…",
+      write: "Write it your way",
       day: "Day",
       /** A month's day in the Dia list ("Day 5"). */
       monthDay: "Day {{day}}",
@@ -1927,8 +1959,6 @@ export const featureKeysEn = {
       forgotten: "Forgotten",
     },
     thinks: "Thinks with",
-    /** The kind line of the request card on the profile: the agent's name is right above it. */
-    asksApproval: "Asks your approval",
     uses: {
       title: "What he can use",
       title_female: "What she can use",
@@ -3167,6 +3197,29 @@ export const featureKeysEn = {
       titlePlaceholder: "A short name for the widget",
       titleSaved: "Title saved",
     },
+    /** New widget's preview of the newer kinds: example names, never real data. */
+    example: {
+      stats1: "Visitors",
+      stats2: "Views",
+      stats3: "Sessions",
+      rank1: "Direct",
+      rank2: "Search",
+      rank3: "Social",
+      rank4: "Email",
+      rank5: "Ads",
+      status1: "Website",
+      status2: "Login",
+      status3: "Payments",
+      statusSlow: "slow for 10 min",
+      funnel1: "Visited",
+      funnel2: "Signed up",
+      funnel3: "Tried it",
+      funnel4: "Paid",
+      share1: "Team",
+      share2: "Personal",
+      share3: "Company",
+      share4: "Free",
+    },
     /** The second line of "Automatic" in New widget's Format menu. */
     formatAuto: "{{name}} picks the best one",
     /** New widget's card, which is the form. */
@@ -3620,8 +3673,8 @@ export const featureKeysEn = {
       ownerOf: "Only {{name}}",
       admins: "You and admins",
       adminsOf: "{{name}} and admins",
-      roles: "Roles…",
-      people: "People…",
+      roles: "Roles",
+      people: "People",
       everyone: "Everyone",
       /** Atender todos's narrowest: only the owner of each agent on the account. */
       agentOwner: "Only the agent's owner",

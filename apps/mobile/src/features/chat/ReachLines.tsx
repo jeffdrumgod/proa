@@ -5,6 +5,7 @@ import {
   channelsQuery,
   type ForeignMailbox,
   type Message,
+  useAgentCallChannel,
   useApi,
   useWidenAudience,
 } from "@agenteschat/client";
@@ -17,6 +18,7 @@ import {
   modeOf,
   opensOthersPlan,
   othersPrivateAgent,
+  planKeepsOut,
   unavailableNotice,
   widenQuestion,
 } from "@agenteschat/client/lib/audience";
@@ -31,6 +33,8 @@ import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
+import { chatHref } from "../links/logic";
 import { useOpenDm } from "../new/useOpenDm";
 import { useOrgId } from "../shared/hooks";
 import { roleIdsOf } from "../shared/owner";
@@ -249,6 +253,36 @@ export function AgentLocked({ agent }: { agent: Agent }) {
 }
 
 /**
+ * In place of the composer, in a DM with an agent my roles don't write to (`audience.no_dm`, ADR 0085 addendum of
+ * 2026-12-02), and on its page: why, and the channel to call it in (full width, the card's one button).
+ */
+export function AgentNoDm({ agent }: { agent: Agent }) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const channel = useAgentCallChannel(orgId, agent.id);
+  return (
+    <View style={styles.locked}>
+      <Text variant="small" tone="muted" style={styles.lockedText}>
+        {t("audience.notice.noDm", agentGrammar(agent.name))}
+      </Text>
+      {channel ? (
+        <Button
+          variant="primary"
+          size="sm"
+          wide
+          wrap
+          label={t("audience.goToChannel", { channel: channel.name })}
+          onPress={() => {
+            tapHaptic();
+            router.push(chatHref(channel.id));
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * Over the composer, as the web's line under my message: why each agent my message here named won't answer me
  * (`agent.unavailable`), in my words.
  */
@@ -257,10 +291,14 @@ export function UnavailableLines({ notices }: { notices: AgentUnavailableEvent[]
   const { colors } = useTheme();
   const dir = useRowDirectory();
   const roles = useRowRoles();
-  if (notices.length === 0) return null;
+  // Its plan's: the line under my message says it, with the way out (`TalkAskLines`).
+  const shown = notices.filter(
+    (n) => n.code !== "audience.plan_owner_only" || !planKeepsOut(dir.agentById.get(n.agentId)),
+  );
+  if (shown.length === 0) return null;
   return (
     <View style={styles.unavailable} accessibilityLiveRegion="polite">
-      {notices.map((n) => (
+      {shown.map((n) => (
         <View key={n.agentId} style={styles.unavailableRow}>
           <LineIcon name="lock" size={13} color={colors.muted} variant="footnote" />
           <Text variant="footnote" tone="muted" style={styles.grow}>

@@ -99,6 +99,10 @@
     "search": "Cari",
     "withCount": "{{label}}, {{count}}"
   },
+  "dock": {
+    "goTo": "Pergi ke",
+    "goToWaiting": "{{label}}, {{waiting}}"
+  },
   "home": {
     "greeting": {
       "morning": "Selamat pagi, {{name}}",
@@ -587,7 +591,7 @@
       "tonight": "Malam ini",
       "tomorrowMorning": "Besok pagi"
     },
-    "custom": "Pilih waktu…",
+    "custom": "Pilih waktu",
     "tomorrow": "Besok",
     "todayAt": "Hari ini, {{time}}",
     "tomorrowAt": "Besok, {{time}}",
@@ -1008,6 +1012,7 @@
       "notifications": "peringatan, push, lencana",
       "approvals": "setujui, delegasikan",
       "start": "buka, beranda, layar pertama",
+      "homeLayout": "beranda, bagian, sembunyikan, urutan, widget, favorit",
       "activity": "alat, apa yang dikerjakan agen",
       "chatLook": "gelembung, pesan, percakapan",
       "wallpaper": "latar, wallpaper, foto",
@@ -1034,6 +1039,21 @@
       "import": "ekspor, impor, migrasi",
       "audit": "log, riwayat"
     }
+  },
+  "homeLayout": {
+    "title": "Sesuaikan Obrolan",
+    "top": "Di atas",
+    "field": "Kolom {{name}}",
+    "fieldHint": "Untuk bicara dengan {{name}} di bawah judul",
+    "parts": "Yang tampil",
+    "widgetsHint": "Widget agen kamu",
+    "always": "Selalu",
+    "hint": "Tahan pegangan lalu seret untuk mengubah urutan. Daftar obrolan selalu tampil. Berlaku untuk ponsel ini.",
+    "reset": "Kembali ke default",
+    "move": "Pindahkan {{name}}",
+    "hide": "Sembunyikan dari Obrolan",
+    "hidden": "{{name}} sudah tidak ada di Obrolan",
+    "options": "Opsi {{name}}"
   },
   "me": {
     "title": "Kamu",
@@ -1119,14 +1139,14 @@
     "teamServerFoot": "Kamu tidak keluar dari workspace mana pun: server tim kamu masuk ke daftar, dengan akun kamu di sana.",
     "workspacesHoldHint": "Tahan untuk ganti ruang kerja",
     "workspacesSheetFoot": "Kamu tetap masuk di semuanya. Notifikasi dari masing-masing masuk ke sini.",
-    "addWorkspaceTeamShort": "Masuk ke server timmu",
+    "addWorkspaceTeamShort": "Masuk ke server",
     "addWorkspaceTeamSubShort": "Alamat atau kode QR komputer",
     "addWorkspaceFoot": "Kamu tidak keluar dari ruang kerja mana pun.",
-    "addAccount": "Masuk ke akun lain",
-    "addAccountSub": "Di {{host}}, tanpa keluar dari akun ini",
+    "addAccount": "Tambah akun lain",
+    "addAccountSub": "Login orang lain di {{host}}, di samping punyamu",
     "accountNoWorkspace": "Belum ada ruang kerja",
-    "teamServerLeadShort": "Yang dibuka timmu di browser.",
-    "teamServerQuestion": "Apa alamat timmu?",
+    "teamServerLeadShort": "Sama dengan yang kamu buka di browser.",
+    "teamServerQuestion": "Apa alamat servernya?",
     "computerSignIn": {
       "title": "Masuk di komputer",
       "stepOpen": "Di komputer, buka {{server}}.",
@@ -1431,7 +1451,7 @@
     "create": "Buat",
     "when": {
       "custom": "Caramu sendiri",
-      "write": "Tulis dengan caramu…",
+      "write": "Tulis dengan caramu",
       "day": "Tanggal",
       "monthDay": "Tanggal {{day}}",
       "lastDay": "Hari terakhir"
@@ -1641,7 +1661,6 @@
       "forgotten": "Dilupakan"
     },
     "thinks": "Berpikir dengan",
-    "asksApproval": "Meminta persetujuanmu",
     "uses": {
       "title": "Apa yang bisa dia pakai",
       "title_female": "Apa yang bisa dia pakai",
@@ -2766,6 +2785,28 @@
       "titlePlaceholder": "Nama singkat untuk widget",
       "titleSaved": "Judul disimpan"
     },
+    "example": {
+      "stats1": "Pengunjung",
+      "stats2": "Tayangan",
+      "stats3": "Sesi",
+      "rank1": "Langsung",
+      "rank2": "Pencarian",
+      "rank3": "Media sosial",
+      "rank4": "Email",
+      "rank5": "Iklan",
+      "status1": "Situs",
+      "status2": "Login",
+      "status3": "Pembayaran",
+      "statusSlow": "lambat sejak 10 mnt",
+      "funnel1": "Berkunjung",
+      "funnel2": "Mendaftar",
+      "funnel3": "Mencoba",
+      "funnel4": "Membayar",
+      "share1": "Tim",
+      "share2": "Pribadi",
+      "share3": "Perusahaan",
+      "share4": "Gratis"
+    },
     "formatAuto": "{{name}} memilih yang terbaik",
     "newWidget": {
       "realData": "Data sungguhan",
@@ -3178,8 +3219,8 @@
       "ownerOf": "Hanya {{name}}",
       "admins": "Kamu dan admin",
       "adminsOf": "{{name}} dan admin",
-      "roles": "Peran…",
-      "people": "Orang…",
+      "roles": "Peran",
+      "people": "Orang",
       "everyone": "Semua",
       "agentOwner": "Hanya pemilik agen",
       "rolesCount_other": "{{count}} peran",

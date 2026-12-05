@@ -100,6 +100,7 @@ import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
@@ -211,7 +212,7 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   else if (n.kind === "team_watch") {
     // Where it is fixed: the plans, the agent's budget, the computers, the connections.
     const cause = teamWatchOf(n)?.cause;
-    if (cause === "sign_in" || cause === "budget_out" || cause === "budget_low")
+    if (cause === "sign_in" || cause === "sign_in_soon" || cause === "budget_out" || cause === "budget_low")
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
@@ -1047,6 +1048,7 @@ function InboxRead({
         {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
         <DeviceNoticeActions n={n} />
         <AdminAskActions n={n} />
+        <TalkRequestActions n={n} />
         {n.kind === "agent_unreached" && n.source.agentId && n.source.userId && (
           <UnreachedAllow agentId={n.source.agentId} userId={n.source.userId} />
         )}

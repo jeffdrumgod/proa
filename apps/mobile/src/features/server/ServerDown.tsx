@@ -7,7 +7,7 @@ import { signOut } from "@/features/account";
 import { useNow } from "@/features/shared/hooks";
 import { checkServerOrGate } from "@/lib/gate";
 import { SERVER_GIVE_UP_MS, SERVER_STUCK_MS, serverDownOf } from "@/lib/org-choice";
-import { accountLabel, serverUrl, setServer, useServerToReturn } from "@/lib/server";
+import { accountLabel, followServerMove, serverUrl, setServer, useServerToReturn } from "@/lib/server";
 import { useOrgGate } from "@/providers/org";
 import { Fuse } from "@/sky/Fuse";
 import { AuthLink } from "@/ui/auth/AuthLink";
@@ -66,6 +66,7 @@ export function useServerDown(active: boolean): ServerDown | null {
     let alive = true;
     // A gate in front of the server (ADR 0195 §10) shows its own sign-in over this.
     void checkServerOrGate(serverUrl()).then(({ check: c }) => {
+      void followServerMove(c);
       if (alive) setCheck(c);
     });
     return () => {
@@ -79,6 +80,7 @@ export function useServerDown(active: boolean): ServerDown | null {
     setChecking(true);
     setNextRetryAt(Date.now() + RETRY_EVERY_MS);
     void Promise.all([checkServerOrGate(serverUrl()), orgRetry()]).then(([{ check: c }]) => {
+      void followServerMove(c);
       setCheck(c);
       setChecking(false);
     });

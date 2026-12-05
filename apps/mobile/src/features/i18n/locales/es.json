@@ -111,6 +111,10 @@
     "search": "Buscar",
     "withCount": "{{label}}, {{count}}"
   },
+  "dock": {
+    "goTo": "Ir a",
+    "goToWaiting": "{{label}}, {{waiting}}"
+  },
   "home": {
     "greeting": {
       "morning": "Buenos días, {{name}}",
@@ -619,7 +623,7 @@
       "tonight": "Esta noche",
       "tomorrowMorning": "Mañana por la mañana"
     },
-    "custom": "Elegir una hora…",
+    "custom": "Elegir una hora",
     "tomorrow": "Mañana",
     "todayAt": "Hoy, {{time}}",
     "tomorrowAt": "Mañana, {{time}}",
@@ -1164,6 +1168,7 @@
       "notifications": "avisos, alertas, push",
       "approvals": "aprobar, delegar",
       "start": "abrir, inicio, primera pantalla",
+      "homeLayout": "inicio, secciones, ocultar, esconder, orden, widgets, favoritos",
       "activity": "herramientas, lo que hicieron los agentes",
       "chatLook": "burbujas, mensajes, conversación",
       "wallpaper": "fondo, fondo de pantalla, foto",
@@ -1190,6 +1195,21 @@
       "import": "exportar, importar, migrar",
       "audit": "registro, historial"
     }
+  },
+  "homeLayout": {
+    "title": "Personalizar Chats",
+    "top": "Arriba",
+    "field": "Campo de {{name}}",
+    "fieldHint": "Para hablar con {{name}} bajo el título",
+    "parts": "Qué aparece",
+    "widgetsHint": "Los widgets de tus agentes",
+    "always": "Siempre",
+    "hint": "Mantén pulsada la manija y arrastra para cambiar el orden. La lista de chats siempre aparece. Vale para este teléfono.",
+    "reset": "Volver a lo predeterminado",
+    "move": "Mover {{name}}",
+    "hide": "Ocultar de Chats",
+    "hidden": "{{name}} ya no está en Chats",
+    "options": "Opciones de {{name}}"
   },
   "me": {
     "title": "Tú",
@@ -1282,14 +1302,14 @@
     "teamServerFoot": "No sales de ningún workspace: el servidor de tu equipo entra en tu lista, con tu cuenta de allí.",
     "workspacesHoldHint": "Mantén presionado para cambiar de espacio de trabajo",
     "workspacesSheetFoot": "Sigues conectado en todos. Los avisos de cada uno te llegan aquí.",
-    "addWorkspaceTeamShort": "Entrar en el servidor de tu equipo",
+    "addWorkspaceTeamShort": "Entrar en un servidor",
     "addWorkspaceTeamSubShort": "Dirección o código QR de la computadora",
     "addWorkspaceFoot": "No sales de ningún espacio de trabajo.",
-    "addAccount": "Iniciar sesión con otra cuenta",
-    "addAccountSub": "En {{host}}, sin salir de esta",
+    "addAccount": "Añadir otra cuenta",
+    "addAccountSub": "El acceso de otra persona en {{host}}, junto al tuyo",
     "accountNoWorkspace": "Aún sin espacio de trabajo",
-    "teamServerLeadShort": "Lo que tu equipo abre en el navegador.",
-    "teamServerQuestion": "¿Cuál es la dirección de tu equipo?",
+    "teamServerLeadShort": "La misma que abres en el navegador.",
+    "teamServerQuestion": "¿Cuál es la dirección del servidor?",
     "computerSignIn": {
       "title": "Iniciar sesión en una computadora",
       "stepOpen": "En la computadora, abre {{server}}.",
@@ -1607,7 +1627,7 @@
     "create": "Crear",
     "when": {
       "custom": "A tu manera",
-      "write": "Escríbelo a tu manera…",
+      "write": "Escríbelo a tu manera",
       "day": "Día",
       "monthDay": "Día {{day}}",
       "lastDay": "Último día"
@@ -1827,7 +1847,6 @@
       "forgotten": "Olvidado"
     },
     "thinks": "Piensa con",
-    "asksApproval": "Pide tu aprobación",
     "uses": {
       "title": "Lo que puede usar",
       "title_female": "Lo que puede usar",
@@ -3002,6 +3021,28 @@
       "titlePlaceholder": "Un nombre corto para el widget",
       "titleSaved": "Título guardado"
     },
+    "example": {
+      "stats1": "Visitantes",
+      "stats2": "Vistas",
+      "stats3": "Sesiones",
+      "rank1": "Directo",
+      "rank2": "Búsqueda",
+      "rank3": "Redes",
+      "rank4": "Correo",
+      "rank5": "Anuncios",
+      "status1": "Sitio",
+      "status2": "Inicio de sesión",
+      "status3": "Pagos",
+      "statusSlow": "lento hace 10 min",
+      "funnel1": "Visitaron",
+      "funnel2": "Se registraron",
+      "funnel3": "Lo probaron",
+      "funnel4": "Pagaron",
+      "share1": "Equipo",
+      "share2": "Personal",
+      "share3": "Empresa",
+      "share4": "Gratis"
+    },
     "formatAuto": "{{name}} elige el mejor",
     "newWidget": {
       "realData": "Datos reales",
@@ -3442,8 +3483,8 @@
       "ownerOf": "Solo {{name}}",
       "admins": "Tú y los administradores",
       "adminsOf": "{{name}} y los administradores",
-      "roles": "Roles…",
-      "people": "Personas…",
+      "roles": "Roles",
+      "people": "Personas",
       "everyone": "Todos",
       "agentOwner": "Solo el dueño del agente",
       "rolesCount_one": "{{count}} rol",

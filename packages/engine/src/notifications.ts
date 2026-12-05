@@ -317,6 +317,13 @@ export const NOTIFICATION_KINDS = [
    */
   "admin_ask",
   /**
+   * "Pedir para falar" (`talk-asks.ts`): a person asks to talk to an agent their message named that doesn't answer them.
+   * To its owner (else who manages it), waiting, one row per ask (`talk-ask:<askId>`), the person as actor,
+   * `source.requestId` the ask, `agentId` and its name in `label`, `channelId`, `threadId` and `messageId` their message.
+   * "Responder esta vez", "Deixar sempre" or "Agora não" on the row; done once anyone decides.
+   */
+  "talk_request",
+  /**
    * The right hand found something that stops the team and only this person can fix (`team-watch.ts`): one open row
    * per person and cause, the right hand as actor, `latest.reason` the cause (`sign_in`, `connector`, `mailbox`,
    * `database`, `budget_out`, `budget_low`, `computer`), `latest.names` the first things it is about and `count` how
@@ -329,7 +336,8 @@ export const NOTIFICATION_KINDS = [
    * The person's account signed in on another device with a sign-in a signed-in one of theirs made ("Open on another
    * device": the phone's QR code, the link or the typed code): them alone, in the workspace that device had open (else
    * their first), one row per new session. `latest.reason` `link` or `code`, `latest.browser` the browser's family
-   * (`chrome 142`, `app` for the phone app), `latest.os` its system and `latest.ip` its address. Inbox only.
+   * (`chrome 142`, `app` for the phone app), `latest.os` its system and `latest.ip` its address. Inbox only. Also a
+   * GitHub account linked on a server that sends no email (`recordGitHubLinked`): `reason` `github`, the login in `title`.
    */
   "new_sign_in",
 ] as const;

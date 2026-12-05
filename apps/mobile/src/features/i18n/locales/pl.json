@@ -117,6 +117,10 @@
     "search": "Szukaj",
     "withCount": "{{label}}, {{count}}"
   },
+  "dock": {
+    "goTo": "Przejdź do",
+    "goToWaiting": "{{label}}, {{waiting}}"
+  },
   "home": {
     "greeting": {
       "morning": "Dzień dobry, {{name}}",
@@ -635,7 +639,7 @@
       "tonight": "Dziś wieczorem",
       "tomorrowMorning": "Jutro rano"
     },
-    "custom": "Wybierz godzinę…",
+    "custom": "Wybierz godzinę",
     "tomorrow": "Jutro",
     "todayAt": "Dziś, {{time}}",
     "tomorrowAt": "Jutro, {{time}}",
@@ -1242,6 +1246,7 @@
       "notifications": "alerty, push, plakietki",
       "approvals": "zatwierdzaj, deleguj",
       "start": "otwórz, start, pierwszy ekran",
+      "homeLayout": "start, sekcje, ukryj, kolejność, widżety, ulubione",
       "activity": "narzędzia, co zrobili agenci",
       "chatLook": "dymki, wiadomości, rozmowa",
       "wallpaper": "tło, tapeta, zdjęcie",
@@ -1268,6 +1273,21 @@
       "import": "eksport, import, migracja",
       "audit": "dziennik, historia"
     }
+  },
+  "homeLayout": {
+    "title": "Dostosuj Czaty",
+    "top": "Na górze",
+    "field": "Pole rozmowy: {{name}}",
+    "fieldHint": "Pisz pod tytułem do: {{name}}",
+    "parts": "Co jest widoczne",
+    "widgetsHint": "Widżety twoich agentów",
+    "always": "Zawsze",
+    "hint": "Przytrzymaj uchwyt i przeciągnij, aby zmienić kolejność. Lista czatów jest zawsze widoczna. Dotyczy tego telefonu.",
+    "reset": "Przywróć domyślne",
+    "move": "Przenieś: {{name}}",
+    "hide": "Ukryj w Czatach",
+    "hidden": "{{name}} nie jest już w Czatach",
+    "options": "Opcje: {{name}}"
   },
   "me": {
     "title": "Ty",
@@ -1368,14 +1388,14 @@
     "teamServerFoot": "Nie opuszczasz żadnego workspace’u: serwer twojego zespołu trafia na twoją listę, z twoim kontem w nim.",
     "workspacesHoldHint": "Przytrzymaj, aby przełączyć przestrzeń roboczą",
     "workspacesSheetFoot": "Nie wylogowujemy cię z żadnej. Powiadomienia z każdej trafiają tutaj.",
-    "addWorkspaceTeamShort": "Dołącz do serwera swojego zespołu",
+    "addWorkspaceTeamShort": "Zaloguj się do serwera",
     "addWorkspaceTeamSubShort": "Adres lub kod QR z komputera",
     "addWorkspaceFoot": "Nie opuszczasz żadnej przestrzeni roboczej.",
-    "addAccount": "Zaloguj się na inne konto",
-    "addAccountSub": "Na {{host}}, bez wylogowywania z tego",
+    "addAccount": "Dodaj kolejne konto",
+    "addAccountSub": "Logowanie innej osoby na {{host}}, obok twojego",
     "accountNoWorkspace": "Nie ma jeszcze przestrzeni roboczej",
-    "teamServerLeadShort": "To, co twój zespół otwiera w przeglądarce.",
-    "teamServerQuestion": "Jaki jest adres twojego zespołu?",
+    "teamServerLeadShort": "Ten sam, który otwierasz w przeglądarce.",
+    "teamServerQuestion": "Jaki jest adres serwera?",
     "computerSignIn": {
       "title": "Zaloguj się na komputerze",
       "stepOpen": "Na komputerze otwórz {{server}}.",
@@ -1701,7 +1721,7 @@
     "create": "Utwórz",
     "when": {
       "custom": "Po swojemu",
-      "write": "Napisz po swojemu…",
+      "write": "Napisz po swojemu",
       "day": "Dzień",
       "monthDay": "Dzień {{day}}",
       "lastDay": "Ostatni dzień"
@@ -1926,7 +1946,6 @@
       "forgotten": "Zapomniane"
     },
     "thinks": "Myśli za pomocą",
-    "asksApproval": "Prosi o twoje zatwierdzenie",
     "uses": {
       "title": "Czego może używać",
       "title_female": "Czego może używać",
@@ -3138,6 +3157,28 @@
       "titlePlaceholder": "Krótka nazwa widżetu",
       "titleSaved": "Zapisano tytuł"
     },
+    "example": {
+      "stats1": "Odwiedzający",
+      "stats2": "Wyświetlenia",
+      "stats3": "Sesje",
+      "rank1": "Bezpośrednio",
+      "rank2": "Wyszukiwanie",
+      "rank3": "Społeczności",
+      "rank4": "E-mail",
+      "rank5": "Reklamy",
+      "status1": "Strona",
+      "status2": "Logowanie",
+      "status3": "Płatności",
+      "statusSlow": "wolno od 10 min",
+      "funnel1": "Odwiedzili",
+      "funnel2": "Zarejestrowali się",
+      "funnel3": "Wypróbowali",
+      "funnel4": "Zapłacili",
+      "share1": "Zespół",
+      "share2": "Osobisty",
+      "share3": "Firma",
+      "share4": "Darmowy"
+    },
     "formatAuto": "{{name}} wybiera najlepszą",
     "newWidget": {
       "realData": "Prawdziwe dane",
@@ -3592,8 +3633,8 @@
       "ownerOf": "Tylko {{name}}",
       "admins": "Ty i admini",
       "adminsOf": "{{name}} i admini",
-      "roles": "Role…",
-      "people": "Osoby…",
+      "roles": "Role",
+      "people": "Osoby",
       "everyone": "Wszyscy",
       "agentOwner": "Tylko właściciel agenta",
       "rolesCount_one": "{{count}} rola",

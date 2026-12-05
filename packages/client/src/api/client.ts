@@ -8,6 +8,7 @@ import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-h
 import type { Seat } from "../lib/seat";
 import type { ServerRelease } from "../lib/server-release";
 import type { TeamWeekAct } from "../lib/team-week";
+import type { UnreadThreads } from "../lib/unread";
 import type { Wallpaper } from "../lib/wallpaper";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
@@ -272,6 +273,7 @@ import type {
   MoveAgentsResult,
   MySuggestion,
   NewAgentSetup,
+  NotebookPage,
   NoticeCategory,
   NoticePrefs,
   NotificationCount,
@@ -310,6 +312,7 @@ import type {
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
+  RightHandPlace,
   Role,
   RoleInput,
   RoleMailLoss,
@@ -344,7 +347,9 @@ import type {
   SidebarPlace,
   SidebarSection,
   SidebarView,
+  SignInMethod,
   SignInOptions,
+  SignInProvider,
   Skill,
   SkillDetail,
   SkillDraft,
@@ -370,6 +375,7 @@ import type {
   SurfaceLinks,
   SurfaceNudge,
   SurfacePage,
+  TalkAsk,
   TaskManagerView,
   TaskOutput,
   TaskSteps,
@@ -549,6 +555,10 @@ export interface ApiClient {
      * `reauth.sign_in` (403) without a sign-in in the last 10 minutes.
      */
     addPassword(password: string): Promise<void>;
+    /** The providers I sign in with, and the ones I may link. */
+    signIns(): Promise<{ providers: SignInMethod[] }>;
+    /** Unlinks one; `sign_in.last` (409) when nothing else would sign me in. */
+    unlinkSignIn(provider: SignInProvider): Promise<void>;
     /** What deleting my account would close, leave and remove. */
     deletionPlan(): Promise<AccountDeletionPlan>;
     /**
@@ -738,6 +748,12 @@ export interface ApiClient {
       returnTo?: string,
       plan?: string,
     ): Promise<{ url: string; expiresAt: string }>;
+    /**
+     * The sealed address of what the billing service takes off the workspace's plans for you (owners and admins; ADR
+     * 0079): the browser reads it with its own cookies, adding `locale`, within 5 minutes. `billing.off` 404 on a
+     * server without billing.
+     */
+    billingOffer(orgId: string): Promise<{ url: string; expiresAt: string }>;
     /**
      * Its payer moves the workspace's plan to `to`, another workspace where they manage billing that has no plan in
      * force (ADR 0079): the billing service moves it within a minute. `billing.off` 404 on a server without billing.
@@ -1197,6 +1213,8 @@ export interface ApiClient {
          * another file or another conversation.
          */
         liveRef?: LiveRefInput;
+        /** "Citar": the passages quoted in `body`, in order, each with its message or file. Stored as `meta.quotes`. */
+        quotes?: { text: string; messageId?: string; artifactId?: string }[];
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1320,10 +1338,19 @@ export interface ApiClient {
     ): Promise<{ installation: GitHubAppInstallation }>;
     /** Unbinds an installation and uninstalls the app from that GitHub account; `uninstalled` false: GitHub didn't. */
     remove(orgId: string, id: string): Promise<{ uninstalled: boolean }>;
-    /** The server's owner: this server's page that sends the manifest to GitHub, to open. */
-    startManifest(returnTo: string): Promise<string>;
+    /**
+     * The server's owner: this server's page that sends the manifest to GitHub, to open. `handover`: it opens in a
+     * browser without this session (the desktop app, the phone), so it carries a one-time sign-in.
+     */
+    startManifest(returnTo: string, handover?: boolean, owner?: { org?: string; name?: string }): Promise<string>;
+    /** This server's page that sends the person to GitHub to link their GitHub account through the app. */
+    startLink(returnTo: string, handover?: boolean): Promise<string>;
+    /** "This wasn't me" from the "linked" email, by its token; works signed out. */
+    undoLink(token: string): Promise<{ unlinked: boolean; login: string }>;
     /** The server's owner: removes the app made from Settings. */
     removeSettings(): Promise<GitHubAppSetup>;
+    /** The server's owner: this server's callback URL was added in the app's settings on GitHub. */
+    addCallback(): Promise<GitHubAppSetup>;
     /** Repositories the organization's GitHub reaches, by account. */
     repositories(orgId: string): Promise<GitHubRepositories>;
     /** The organizations the GitHub connection reaches now, and GitHub's page to grant more (admins). */
@@ -1407,6 +1434,10 @@ export interface ApiClient {
     hostOn(orgId: string): Promise<HostComputer>;
     /** ADR 0056 §10: whether the workspace gets its own computer, and how far it is (every member). */
     computerSetup(orgId: string): Promise<ComputerSetup>;
+    /** Where the viewer's own right hand works, and the computers of theirs it may move to (ADR 0175). */
+    rightHandPlace(orgId: string): Promise<RightHandPlace>;
+    /** Puts the viewer's own right hand on a computer they connected, or with null on the workspace's. */
+    setRightHandPlace(orgId: string, machineId: string | null): Promise<RightHandPlace>;
     /**
      * ADR 0036 §5, the device flow: the computer made the code; the person sees it here
      * (`machine.device_not_found` once expired, used or unknown).
@@ -1510,6 +1541,11 @@ export interface ApiClient {
     renameAccount(orgId: string, machineId: string, accountId: string, label: string): Promise<MachineAccount>;
     /** Its owner (or whoever connected the computer) disconnects it; the computer signs it out and deletes it. */
     removeAccount(orgId: string, machineId: string, accountId: string): Promise<void>;
+    /**
+     * Its owner keeps the other account a sign-in again came back as (`signedInAs`) for its agents; refused with
+     * `account.signed_in_as_gone` when the computer no longer has it signed in.
+     */
+    keepSignedInAccount(orgId: string, machineId: string, accountId: string, email: string): Promise<MachineAccount>;
   };
   skills: {
     /** The org library. */
@@ -1649,6 +1685,9 @@ export interface ApiClient {
     confirm(orgId: string, memoryId: string): Promise<Memory>;
     /** Undoes a change the agent made from the chat (`update.undo.path`). */
     revert(orgId: string, memoryId: string): Promise<void>;
+    /** The agent's notebook: `shared` null for who doesn't edit the agent, `mine` what it noted in the viewer's DM. */
+    notebook(orgId: string, agentId: string): Promise<{ shared: NotebookPage | null; mine: NotebookPage }>;
+    saveNotebook(orgId: string, agentId: string, page: "shared" | "mine", content: string): Promise<NotebookPage>;
   };
   proposals: {
     /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows). */
@@ -2092,6 +2131,10 @@ export interface ApiClient {
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
+    /** "Pedir para falar" in a conversation: my own asks and the waiting ones I may decide. */
+    talkAsks(orgId: string, channelId: string): Promise<{ asks: TalkAsk[] }>;
+    askToTalk(orgId: string, input: { messageId: string; agentId: string }): Promise<TalkAsk>;
+    decideTalkAsk(orgId: string, askId: string, decision: "once" | "always" | "denied"): Promise<TalkAsk>;
   };
   calendar: {
     /** Events, routine runs, reminders, issue deadlines and proposals between `from` and `to` (ISO). */
@@ -2330,8 +2373,10 @@ export interface ApiClient {
   reads?: {
     mute(orgId: string, channelId: string, muted: boolean): Promise<void>;
     markThreadRead(orgId: string, threadId: string): Promise<void>;
-    /** How many threads I follow have a reply I haven't read (at most 100). */
-    unreadThreads(orgId: string): Promise<number>;
+    /** How many threads I follow have a reply I haven't read, and how many wait on me (at most 100 each). */
+    unreadThreads(orgId: string): Promise<UnreadThreads>;
+    /** "Marcar tudo como lido" on Threads: every thread that count counts, read now; how many it read. */
+    markAllThreadsRead?(orgId: string): Promise<number>;
     /** The tasks whose conversation has a reply I haven't read, with the ones that mention me (ADR 0145). */
     unreadTasks?(orgId: string): Promise<UnreadTask[]>;
     /** The live files whose conversation has a reply I haven't read, with the ones that mention me (ADR 0199). */
