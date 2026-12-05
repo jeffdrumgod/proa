@@ -51,6 +51,7 @@ const EXPORTS: Record<string, "proa" | "upstream"> = {
   ACCESSORIES: "proa",
   ACCESSORY_NAMES: "proa",
   ACCESSORY_REACH: "upstream",
+  accessoryTop: "proa",
   drawAccessory: "proa",
   SLEEP_SPOTS: "upstream",
   drawSleep: "proa",

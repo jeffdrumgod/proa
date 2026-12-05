@@ -103,7 +103,7 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "69e069c1d7c86e7e1c86f8d2ebbb2174f0ade8c042059c1fad48c87c782034f2"
+      "upstreamSha256": "43b2cf981e592a42d163a0e40a3241184d5ff10774d24f66ebf7797d071e0875"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
@@ -266,8 +266,8 @@
         "apps/mobile/src/i18n/keys.*.ts",
         "apps/mobile/src/i18n/locales/*.json"
       ],
-      "pattern": "agentes\\.([A-Za-z0-9-]+)\\.ts\\.net",
-      "replace": "proa.$1.ts.net"
+      "pattern": "agentes\\.(example\\.com|[A-Za-z0-9-]+\\.ts\\.net)",
+      "replace": "proa.$1"
     },
     {
       "why": "desktop downloads: Proa's releases are tagged proa/AA.M.N (the same tag as the apps), not desktop-v*",
