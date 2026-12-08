@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/client";
 import { maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { clockAt, joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { clockAt, joinNames, newName, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   allowedFolders,
@@ -51,9 +51,9 @@ import {
   Input,
   List,
   Locked,
-  Menu,
   MenuItem,
   MenuSeparator,
+  MoreMenu,
   ProviderLogo,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -116,11 +116,7 @@ function MachineMenu({
   const { t } = useTranslation();
   const label = t("machines.actions", { name: m.name });
   return (
-    <Menu
-      align="end"
-      label={label}
-      trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} />}
-    >
+    <MoreMenu label={label}>
       <MenuItem icon="edit" onSelect={onRename}>
         {t("machines.rename")}
       </MenuItem>
@@ -133,7 +129,7 @@ function MachineMenu({
           </MenuItem>
         </>
       )}
-    </Menu>
+    </MoreMenu>
   );
 }
 
@@ -251,14 +247,14 @@ function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: 
     setName(machine?.name ?? "");
     setError(null);
   }, [machine]);
-  const clean = name.trim();
+  const clean = newName(name, machine?.name);
   return (
     <Dialog
       open={machine !== null}
       onOpenChange={(o) => !o && onClose()}
       title={t("machines.renameTitle")}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       <form
         onSubmit={(e) => {
@@ -314,7 +310,7 @@ function RemoveDialog({
       title={host ? t("machines.host.stopTitle") : t("machines.removeTitle", { name: machine?.name ?? "" })}
       description={host ? t("machines.host.stopText") : t("machines.removeText")}
       closeLabel={t("common.close")}
-      width={460}
+      size="sm"
     >
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
@@ -440,7 +436,7 @@ function ReduceDialog({ machine, reduce, onClose }: { machine: Machine; reduce: 
       title={title}
       description={text}
       closeLabel={t("common.close")}
-      width={460}
+      size="sm"
     >
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
@@ -554,11 +550,7 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
                     <span className="small muted">{t("machines.access.nobody")}</span>
                   )}
                   {canReduceAccess(m) && (
-                    <Menu
-                      align="end"
-                      label={label}
-                      trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} />}
-                    >
+                    <MoreMenu label={label}>
                       <MenuItem icon="trash" danger onSelect={() => onReduce({ kind: "folder", path: f.path })}>
                         {t("machines.access.removeAll")}
                       </MenuItem>
@@ -572,7 +564,7 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
                           {t("machines.access.removeAgent", { name: nameOf(id) })}
                         </MenuItem>
                       ))}
-                    </Menu>
+                    </MoreMenu>
                   )}
                 </span>
               </div>

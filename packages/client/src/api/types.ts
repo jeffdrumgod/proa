@@ -301,6 +301,18 @@ export interface AuthConfig {
   desktopErrorReports?: ErrorReportsConfig | null;
   /** The same for the phone app; null or absent (a server from before it): nowhere. */
   mobileErrorReports?: ErrorReportsConfig | null;
+  /**
+   * The server collects product analytics (ADR 0274): the app runs its tracker (`@agenteschat/analytics`, through
+   * `account.track`) with these cookie names and domain, and shows the person's switch (`User.productAnalytics`). Null
+   * or absent: nothing goes, and the app shows neither. Not `productAnalytics`, the name apps from before `asks` read:
+   * they track without asking, so for them the server collects nothing.
+   */
+  analytics?: {
+    cookiePrefix: string;
+    cookieDomain: string | null;
+    /** The law asks first where I am: with nobody signed in, nothing is tracked. */
+    asks: boolean;
+  } | null;
   /** An outside chat surface is bridged (ADR 0187); whether I may link it is `surfaces.list().allowed`. */
   surface?: boolean;
   /** A computer's own install at an address only that computer opens: its invitation links work nowhere else. */
@@ -426,8 +438,16 @@ export interface SurfaceLink {
   confirmedAt: string | null;
   /** Pending only: when it stops counting. */
   expiresAt: string | null;
-  /** A PIN confirms actions asked from the surface (ADR 0226). */
-  pinSet: boolean;
+  /**
+   * Pending only: asked for from the surface with my email address, not by a code I made. Confirming takes the two
+   * digits the chat there shows, in one try. Absent on a server from before it.
+   */
+  asked?: boolean;
+  /**
+   * The same sender is linked to another account too, never said which: confirming adds mine beside it, and unlinking
+   * ends only mine. Absent on a server from before it.
+   */
+  shared?: boolean;
   /** The unread nudge on the surface (ADR 0234), the person's own. */
   nudge: SurfaceNudge;
 }
@@ -448,6 +468,11 @@ export interface SurfaceLinks {
   allowed: boolean;
   /** Active first, then pending. */
   links: SurfaceLink[];
+  /**
+   * With an active link: the workspaces it can answer in, mine whose assistant may talk to me. An older server names
+   * none.
+   */
+  workspaces?: { orgId: string; name: string }[];
 }
 
 /** A code to type on the surface, 10 minutes, once. */
@@ -457,36 +482,6 @@ export interface SurfaceLinkCode {
   /** Opens the surface with the code typed. */
   openUrl: string;
   expiresAt: string;
-}
-
-/** A page the outside chat surface linked to (ADR 0226): one action to confirm with the person's PIN. */
-export interface SurfacePage {
-  kind: "confirm" | "screen" | "control";
-  /** When the page stops opening. */
-  expiresAt: string;
-  surface: string;
-  /** The approval's workspace: its notification settings choose the PIN in the app. */
-  orgId: string;
-  /**
-   * `set` false: approving waits until the PIN is chosen somewhere trusted. `canChoose`: none set and this browser is
-   * signed in as the person, so approving here chooses it. `lockedUntil`: wrong ones lock approving until then.
-   * `resetByEmail`: the server can email a link to choose it (none yet, or forgotten).
-   */
-  pin: { set: boolean; lockedUntil: string | null; canChoose: boolean; resetByEmail: boolean };
-  approval: {
-    id: string;
-    tool: string;
-    params: Record<string, unknown>;
-    title: string;
-    detail: string;
-    why: string | null;
-    kind: string;
-    titleParams: Record<string, string | number | boolean>;
-    status: string;
-    canDecide: boolean;
-    /** Who decides it, in words, when it isn't the person. */
-    approverLabel: string | null;
-  } | null;
 }
 
 export interface User {
@@ -526,6 +521,13 @@ export interface User {
   localeAuto?: boolean;
   /** Their own area, asked once during the onboarding (`WORK_AREAS`), or `skipped`; null until asked. */
   workArea?: string | null;
+  /**
+   * The server sends product analytics about them where it has it (`AuthConfig.analytics`): what they
+   * chose, else on, but off where the law asks first. Absent (a server from before it): on.
+   */
+  productAnalytics?: boolean;
+  /** They didn't choose yet and the law asks first where they are: the onboarding asks. */
+  productAnalyticsAsk?: boolean;
 }
 
 /** ADR 0056 §8: `hold` pauses the agents, `suspended` closes the workspace. */
@@ -2062,7 +2064,8 @@ export interface AiStatus {
       | "plan_not_shared"
       | "plans_not_yours"
       | "runner_outdated"
-      | "plan_tools";
+      | "plan_tools"
+      | "account_on_hold";
     /** Ready on an API key with Automático: the maker of the key it thinks with (`autoMakerOf`). */
     provider?: string;
     /** With `plans_not_yours`: whose the workspace's plans are (each serves only who connected it), and what ("Claude"). */
@@ -2088,6 +2091,8 @@ export interface AgentSignedOut {
   machineId: string;
   ownerUserId: string | null;
   via?: string;
+  /** Not signed out: its provider put it on hold (`account_on_hold`), with its appeal link when there is one. */
+  hold?: { appealUrl?: string };
 }
 
 export type RunStatus = "queued" | "running" | "waiting_approval" | "done" | "failed";
@@ -2972,7 +2977,10 @@ export interface Memory {
   origin?: {
     by: "person" | "app" | "agent" | "lesson" | "recorded";
     name: string | null;
+    /** The channel's name, without `#`; null when none is known, and for a code session (`session` names it). */
     channel: string | null;
+    /** The code session it came from, by its title; `channel` is then null. Absent: an older server. */
+    session?: string | null;
     at: string;
   };
   uses: number;
@@ -3132,7 +3140,7 @@ export interface Proposal {
   reviewed: boolean;
   /** Applied, and the viewer may put it back (`proposals.undo`). */
   undoable: boolean;
-  /** Left out by the review, and the viewer may apply it themselves (`proposals.accept`); older servers: absent. */
+  /** Not made yet, and the viewer makes it with one tap (`proposals.accept`); older servers: absent. */
   applicable?: boolean;
   undoneBy: { userId: string; name: string } | null;
   undoneAt: string | null;
@@ -3944,6 +3952,23 @@ export interface GifPage {
   next: number | null;
 }
 
+/**
+ * What a page says about itself (Open Graph / oEmbed), read by the server for a link in a message (ADR 0278): the
+ * reader's app never opens the page to show its card. Outside text: shown as words, never as markup.
+ */
+export interface LinkPreview {
+  /** The address asked for. */
+  url: string;
+  title: string | null;
+  description: string | null;
+  /** `og:site_name`, or the oEmbed provider's name. */
+  siteName: string | null;
+  /** https only, absolute: loaded from its site (ADR 0278 §7). */
+  image: string | null;
+  /** The page's declared icon, https only, absolute; null: none declared. The apps show `SiteIcon` (§9), never this. */
+  icon: string | null;
+}
+
 /** A GIF search: free text, a category, or neither (what is trending); `lang` is the person's (two letters). */
 export interface GifQuery {
   q?: string;
@@ -4014,8 +4039,11 @@ export const WORKSPACE_ACTION_IDS = [
   "set_computer_help",
   "set_approvals_level",
   "set_agent_approvals_level",
+  "approve_always",
   "invite_people",
   "remove_ai_key",
+  "track_kpi",
+  "stop_kpi",
 ] as const;
 
 /** What the change was made to (link it: issue → Issues, wiki_page → Wiki, routine → Rotinas…). */
@@ -4250,6 +4278,30 @@ export interface AgentQuestion {
   withdrawn?: true;
   /** A person (`answeredByUserId`) skipped it: the agent went on without an answer. */
   dismissed?: true;
+  /**
+   * `location`: the agent asked for the person's location (`ask_location`). Share sends it once
+   * (`questions.shareLocation`), Decline skips it (`questions.dismiss`); `text` is what the agent said. Absent: a
+   * question to answer.
+   */
+  kind?: "location";
+  /**
+   * A location question once shared: the place as the person's device named it, and whether the device gave only an
+   * approximate point. `address` is null when the device named none (the web) or others read this conversation: the
+   * place is the asker's alone, and `answer` is never sent for a location question.
+   */
+  sharedLocation?: { address: string | null; approximate: boolean } | null;
+}
+
+/** What a device sends to share its location once (`questions.shareLocation`). */
+export interface SharedLocationInput {
+  latitude: number;
+  longitude: number;
+  /** The point's accuracy radius, in meters. */
+  accuracy: number;
+  /** The place as the device's own geocoder named it (street and number, neighborhood, city); none on the web. */
+  address?: string | null;
+  /** The person allowed only an approximate location (iOS Precise off, Android coarse only). */
+  approximate?: boolean;
 }
 
 /**
@@ -4472,7 +4524,7 @@ export type ArtifactLiveContent =
   | { kind: "slides"; preview: SlidesPreview }
   | { kind: "canvas"; preview: CanvasPreview };
 
-/** One question of a choice card (ADR 0124): its options show as A, B, C…, then "Outra resposta". */
+/** One question of a choice card (ADR 0124): its options show as 1, 2, 3…, then "Outra resposta". */
 export interface ChoiceQuestion {
   question: string;
   options: { label: string; description?: string }[];
@@ -4722,6 +4774,29 @@ export interface ArtifactRef {
   name?: string;
   contentType?: string;
   size?: number;
+  /** A phone's recording or screenshot an agent took (ADR 0215 §18): in a code session it opens as a session tab. */
+  capture?: ArtifactCapture;
+}
+
+/** A phone's capture (`ArtifactRef.capture`): a recording, `seconds` long, or a screenshot, and of which phone. */
+export interface ArtifactCapture {
+  kind: "video" | "screenshot";
+  phoneId: string;
+  /** The phone's name when it was taken. */
+  device: string;
+  seconds?: number;
+}
+
+/** A file's capture, when it is a phone's recording or screenshot with every part it needs; null otherwise. */
+export function captureOf(ref: ArtifactRef): ArtifactCapture | null {
+  const c: unknown = ref.capture;
+  if (!c || typeof c !== "object") return null;
+  const { kind, phoneId, device, seconds } = c as Record<string, unknown>;
+  if (kind !== "video" && kind !== "screenshot") return null;
+  if (typeof phoneId !== "string" || !phoneId || typeof device !== "string") return null;
+  const capture: ArtifactCapture = { kind, phoneId, device };
+  if (typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0) capture.seconds = seconds;
+  return capture;
 }
 
 /**
@@ -7406,6 +7481,11 @@ export interface MachineAccount {
    * while signed in or not said; absent: an older server.
    */
   signedOut?: { at: string; httpStatus: number | null; said: string | null } | null;
+  /**
+   * Its provider put it on hold or restricted it: since when, and the provider's appeal link. No turn goes to it until
+   * someone tries it again. Null: not held; absent: an older server.
+   */
+  hold?: { at: string; appealUrl: string | null } | null;
   /** Whose it is (the person who signed it in); null: nobody's. */
   ownerId: string | null;
   ownerName: string | null;
@@ -7484,6 +7564,17 @@ export interface AccountAudience {
   roleIds: string[];
 }
 
+/** Where an agent taken off an account thinks then (`POST …/ai-accounts/{id}/release`). */
+export type AccountReleaseTo = { kind: "account"; accountId: string; name: string } | { kind: "own" } | { kind: "api" };
+
+/** One agent of an account's "Agentes" taken off it: `moved` (in a preview, would be) and where, or why it stays. */
+export interface AccountReleaseResult {
+  agentId: string;
+  status: "moved" | "skipped";
+  reason?: "not_allowed" | "not_on_account";
+  to?: AccountReleaseTo;
+}
+
 /**
  * An AI account's permissions. `manage` ("Gerenciar": rename, sign in again, remove), `use` ("Usar em agentes": whose
  * agents, by the agent's owner, and whose Lodi may think with it) and `reply` ("Atender todos": whom an agent on it
@@ -7496,7 +7587,7 @@ export interface AccountPermissions {
 }
 
 /** Why the viewer's agents can't think with an account: dimmed in the picker with this reason. */
-export type AccountUseReason = "signed_out" | "owner_left" | "owner_only" | "not_allowed";
+export type AccountUseReason = "signed_out" | "held" | "owner_left" | "owner_only" | "not_allowed";
 
 /** What the viewer may do with an AI account. */
 export interface AccountRights {
@@ -9448,6 +9539,32 @@ export interface AgentUsageSource {
   costUsd?: number;
   /** API: this month's spend over the agent's budget. */
   budgetPercent?: number;
+}
+
+/** The measures of an agent's work its page and its owner's card compare with its usual (engine `agent-quality.ts`). */
+export const QUALITY_MEASURES = ["redo", "failed", "slow", "refused", "setbacks", "cost"] as const;
+export type QualityMeasure = (typeof QUALITY_MEASURES)[number];
+
+/**
+ * `GET …/agents/{id}/performance`: its last seven days against its usual of the four weeks before. Values are in each
+ * measure's unit: a count (redo, setbacks), a percent (failed, refused), seconds (slow), nano-dollars (cost, 0 and
+ * null for who may not see usage). Null: nothing to measure it by.
+ */
+export interface AgentPerformance {
+  week: {
+    runs: number;
+    failed: number;
+    replySeconds: number | null;
+    approvalsAsked: number;
+    approvalsRefused: number;
+    setbacks: number;
+    redoAsks: number;
+    costNanoUsd: number;
+    tasksClosed: number;
+  };
+  now: Record<QualityMeasure, number | null>;
+  usual: Record<QualityMeasure, number | null>;
+  flag: { measure: QualityMeasure; now: number; usual: number; fix: "instructions" | "settings" } | null;
 }
 
 /** `GET …/agents/{id}/usage`: an agent's month by account and day, and the account it thinks with now. */

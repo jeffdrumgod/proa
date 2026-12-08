@@ -25,6 +25,7 @@ import {
   Button,
   Checkbox,
   Chip,
+  CloseButton,
   CriteriaPixels,
   codeAndBold,
   cx,
@@ -38,9 +39,9 @@ import {
   LimitLine,
   Locked,
   limitShown,
-  Menu,
   MenuItem,
   MenuSeparator,
+  MoreMenu,
   overLimit,
   Popover,
   SavedNote,
@@ -247,20 +248,7 @@ function IssueMore({ issue: i, onConversation }: { issue: Issue; onConversation:
   const navigate = useNavigate();
   const { ask, mayDelete } = useIssueDeleting();
   return (
-    <Menu
-      label={t("issues.moreOptions")}
-      align="end"
-      trigger={
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon="more"
-          aria-label={t("issues.moreOptions")}
-          title={t("issues.moreOptions")}
-        />
-      }
-    >
+    <MoreMenu label={t("issues.moreOptions")}>
       <MenuItem icon="message" onSelect={onConversation}>
         {t("issues.conversation.button")}
       </MenuItem>
@@ -280,7 +268,7 @@ function IssueMore({ issue: i, onConversation }: { issue: Issue; onConversation:
           </MenuItem>
         </>
       )}
-    </Menu>
+    </MoreMenu>
   );
 }
 
@@ -579,14 +567,8 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
               }}
               aria-label={t("issues.criteria")}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="close"
-              aria-label={t("issues.form.removeCriterion")}
-              title={t("issues.form.removeCriterion")}
-              // Keeps the field focused, so leaving it doesn't save the row first.
+            <CloseButton
+              label={t("issues.form.removeCriterion")}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => remove(c.id)}
             />
@@ -1102,8 +1084,8 @@ function useWhoSeesShown(i: Issue) {
 
 /**
  * The task's fields as one strip under who made it, at every width: Projeto, Coluna, Responsável, Prioridade, Prazo and Quem
- * vê, each its icon or face and its value (its name on hover and to a screen reader), then after a hairline its pull
- * requests, labels and GitHub link. With no link yet, "GitHub" opens the field to paste one.
+ * vê, each its icon or face and its value (its name on hover and to a screen reader), then on a line of their own its
+ * pull requests, labels and GitHub link. With no link yet, "GitHub" opens the field to paste one.
  */
 function PropsLine({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
@@ -1236,16 +1218,7 @@ function GithubLink({ issue: i }: { issue: Issue }) {
           <GitHubMark />
           <span className="ac-chip__text">{githubLinkLabel(i.githubUrl)}</span>
         </a>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="close"
-          aria-label={t("issues.github.remove")}
-          title={t("issues.github.remove")}
-          disabled={action.isPending}
-          onClick={() => save(null)}
-        />
+        <CloseButton label={t("issues.github.remove")} disabled={action.isPending} onClick={() => save(null)} />
       </span>
     );
   }

@@ -74,6 +74,7 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSeparator,
+  MoreMenu,
   modKey,
   PageHeader,
   PlanStrip,
@@ -91,7 +92,7 @@ import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalRead } from "@/components/ApprovalRead";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
-import { ErrorState, LoadingCards } from "@/components/Loading";
+import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { useNotificationHref, useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
@@ -212,7 +213,13 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   else if (n.kind === "team_watch") {
     // Where it is fixed: the plans, the agent's budget, the computers, the connections.
     const cause = teamWatchOf(n)?.cause;
-    if (cause === "sign_in" || cause === "sign_in_soon" || cause === "budget_out" || cause === "budget_low")
+    if (
+      cause === "sign_in" ||
+      cause === "sign_in_soon" ||
+      cause === "sign_in_hold" ||
+      cause === "budget_out" ||
+      cause === "budget_low"
+    )
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
@@ -827,21 +834,7 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
   const times = snoozeTimes();
   const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
   return (
-    <Menu
-      align="end"
-      label={t("notifications.actions")}
-      trigger={
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon="more"
-          className="ib-read__more"
-          aria-label={t("notifications.actions")}
-          title={t("notifications.actions")}
-        />
-      }
-    >
+    <MoreMenu label={t("notifications.actions")} className="ib-read__more">
       <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
         {t("notifications.open")}
       </MenuItem>
@@ -878,7 +871,7 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
           </MenuItem>
         </>
       )}
-    </Menu>
+    </MoreMenu>
   );
 }
 
@@ -1261,11 +1254,12 @@ export function NotificationsPage({
   const list = useNotifications(org.id, listFilter);
   const approvals = useApprovals(org.id);
   const [req, setReq] = useState<string | null>(null);
-  // The decided ones, and a request a link asked for that still waits but has no notice in the list (done, snoozed,
-  // or not this person's to decide): it reads here too, instead of another request taking its place.
+  // A request a link asked for that still waits but has no notice in the list (done, snoozed, or not this person's to
+  // decide): it reads beside the list as it is, instead of another item taking its place. Never among the decided.
+  const [linked, setLinked] = useState<string | null>(null);
   const decided = requestsView
     ? (approvals.data ?? [])
-        .filter((a) => a.status !== "pending" || a.id === req)
+        .filter((a) => a.status !== "pending")
         .sort((a, b) => approvalDecidedAt(b).localeCompare(approvalDecidedAt(a)))
     : [];
   const title = t("notifications.title");
@@ -1311,9 +1305,13 @@ export function NotificationsPage({
   const firstId = waiting[0]?.id ?? days[0]?.[1][0]?.id ?? null;
   const curShown = cur !== null && items.some((x) => x.id === cur);
   useEffect(() => {
-    if (requestsView || curShown || !firstId || matchesNow(NARROW)) return;
+    if (requestsView || linked || curShown || !firstId || matchesNow(NARROW)) return;
     setCur(firstId);
-  }, [requestsView, curShown, firstId]);
+  }, [requestsView, linked, curShown, firstId]);
+  // Any item picked puts the linked request away: once that item is done, the next item opens, not the request again.
+  useEffect(() => {
+    if (cur) setLinked(null);
+  }, [cur]);
   const firstRequest = decided[0]?.id ?? null;
   const reqShown = req !== null && decided.some((a) => a.id === req);
   useEffect(() => {
@@ -1321,7 +1319,8 @@ export function NotificationsPage({
     setReq(firstRequest);
   }, [requestsView, reqShown, firstRequest]);
 
-  // A request asked for by its id (a link, a push): its item among what waits, else among the decided ones.
+  // A request asked for by its id (a link, a push): its item among what waits, else, still waiting, on its own beside
+  // the list, else among the decided ones.
   const asked = useRef(approvalId ?? null);
   useEffect(() => {
     const id = asked.current;
@@ -1329,7 +1328,13 @@ export function NotificationsPage({
     asked.current = null;
     const item = items.find((n) => n.source.approvalId === id && !n.doneAt);
     if (item) return setCur(item.id);
-    if (!approvals.data?.some((a) => a.id === id)) return;
+    const found = approvals.data?.find((a) => a.id === id);
+    if (!found) return;
+    if (found.status === "pending") {
+      setCur(null);
+      setLinked(id);
+      return;
+    }
     setFilter("requests");
     setReq(id);
   }, [items, list.isSuccess, approvals.isSuccess, approvals.data]);
@@ -1641,7 +1646,11 @@ export function NotificationsPage({
   const calmLook = lookOf(dir.agents[0]) ?? true;
   // What the keys act on: the open item.
   const curItem = requestsView ? undefined : items.find((x) => x.id === cur);
-  const curRequest = requestsView ? decided.find((a) => a.id === req) : undefined;
+  const curRequest = requestsView
+    ? decided.find((a) => a.id === req)
+    : !curItem && linked
+      ? approvals.data?.find((a) => a.id === linked)
+      : undefined;
   const filterWords = (f: InboxFilter) =>
     f === "requests" ? t("notifications.filter.requests") : t(`notifications.filter.${f}`);
   const summary = [
@@ -1659,6 +1668,7 @@ export function NotificationsPage({
     setReplying(null);
     setCur(null);
     setReq(null);
+    setLinked(null);
   };
 
   // Nothing at all: one calm screen, no list and nothing to open.
@@ -1721,6 +1731,7 @@ export function NotificationsPage({
                   setFilter(f as InboxFilter);
                   setCur(null);
                   setReq(null);
+                  setLinked(null);
                 }}
                 options={INBOX_FILTERS.map((f) => ({
                   value: f,
@@ -1774,7 +1785,7 @@ export function NotificationsPage({
 
         {requestsView ? (
           <>
-            {approvals.isPending && <LoadingCards count={3} />}
+            {approvals.isPending && <LoadingList count={3} />}
             {approvals.isSuccess && decided.length === 0 && (
               <EmptyState size="panel">{t("notifications.noneRequests")}</EmptyState>
             )}
@@ -1793,7 +1804,7 @@ export function NotificationsPage({
           </>
         ) : (
           <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
-            {list.isPending && <LoadingCards count={3} />}
+            {list.isPending && <LoadingList count={3} />}
             {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
             {list.isSuccess && items.length === 0 && (
               <EmptyState
@@ -1807,6 +1818,7 @@ export function NotificationsPage({
                       onClick={() => {
                         setFilter("all");
                         setCur(null);
+                        setLinked(null);
                       }}
                     >
                       {t("notifications.filter.all")}

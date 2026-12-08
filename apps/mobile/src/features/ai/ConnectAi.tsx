@@ -17,6 +17,7 @@ import {
   freePlanAccount,
   noAiLockedLine,
   PLAN_CHOICES,
+  planLabel,
   planTitle,
 } from "@agenteschat/client/lib/no-ai";
 import { can, makesAgents } from "@agenteschat/client/lib/permissions";
@@ -57,6 +58,7 @@ import { BottomBar, PushedHeader } from "../shared/parts";
 import { ConnectAiPage, viewOf } from "./ConnectAiSteps";
 import { ConnectScene } from "./ConnectScene";
 import {
+  answerOnce,
   askOf,
   type ConnectAiFlow,
   connectAiHref,
@@ -68,6 +70,7 @@ import {
   useConnectAi,
 } from "./connect-flow";
 import { FLOW_STEPS, type FlowView, flowStep } from "./logic";
+import { openConnectAi } from "./NoAiCard";
 import { PlanHoldNote, usePlanHold } from "./parts";
 
 /**
@@ -166,15 +169,17 @@ export type ConnectKey = ReturnType<typeof useConnectKey>;
 
 /**
  * "Conectar uma IA" (`/connect-ai?from=<messageId>&intent=<step>&provider=<id>&agentId=<id>&plan=<plan>
- * &email=<address>&ready=1&forNew=1&again=<login>`): its first page, which starts the flow from its address. The flow
- * is one pushed screen per question, asked in the bar ("Como a Dora vai pensar?") over a line that counts the steps
- * ("1 de 3"): how the agent will think (a plan or a key, and what the workspace already has), then the plan's sign-in
- * on the agent's computer or the workspace's API key, then done. Each page past this one is pushed over the one before
- * (`ConnectAiPushed`), so the system's back (the bar's button and the edge swipe) goes one page back, and from this
- * one leaves the flow. A message that asked for a plan or a key opens on that page, and `plan` on that plan's (Sign in
- * again). Once connected from a message, the agent answers it by itself. `email`: one more login of the account other
- * agents use. `again`: with `plan`, Settings' Sign in again (a new key for a coding plan's): that exact login, `email`
- * its own. `ready`: opened because the workspace's computer just got ready (its notification): a plan's page says so.
+ * &email=<address>&ready=1&forNew=1&again=<login>&brain=1`): its first page, which starts the flow from its address.
+ * The flow is one pushed screen per question, asked in the bar ("How will Dora think?") over a line that counts the
+ * steps ("1 de 3"): how the agent will think (a plan or a key, and what the workspace already has), then the plan's
+ * sign-in on the agent's computer or the workspace's API key, then done. Each page past this one is pushed over the one
+ * before (`ConnectAiPushed`), so the system's back (the bar's button and the edge swipe) goes one page back, and from
+ * this one leaves the flow. A message that asked for a plan or a key opens on that page, and `plan` on that plan's
+ * (Sign in again). Once connected from a message, the agent answers it by itself. `email`: one more login of the
+ * account other agents use. `again`: with `plan`, Settings' Sign in again (a new key for a coding plan's): that exact
+ * login, `email` its own. `ready`: opened because the workspace's computer just got ready (its notification): a plan's
+ * page says so. `brain=1`: the key's or a plan's page as a step of an agent's own brain screens, over its
+ * "Add account".
  */
 export function ConnectAiStart() {
   const params = useLocalSearchParams<Partial<Record<string, string>>>();
@@ -249,7 +254,9 @@ function FlowScreen({
   const hold = usePlanHold(orgId, org);
   // From the create-agent step: for the agent being made, never one I have.
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
-  const mine = ask.forNew === "1" ? [] : dir.agents.filter((a) => ownsAgentMe(a, meId) || isRightHand(a));
+  // "Add another": one more account, for none of the agents in particular (the order of use reaches it).
+  const more = ask.more === "1";
+  const mine = ask.forNew === "1" || more ? [] : dir.agents.filter((a) => ownsAgentMe(a, meId) || isRightHand(a));
   const named = ask.agentId ? [ask.agentId] : null;
   const agents = (
     named ? dir.agents.filter((a) => ask.forNew !== "1" && named.includes(a.id) && connectsPlanFor(a, meId)) : mine
@@ -268,9 +275,10 @@ function FlowScreen({
   const [keySaved, setKeySaved] = useState(false);
   const [accountAdded, setAccountAdded] = useState(false);
   const [planDone, setPlanDone] = useState(false);
+  // Once per message: the agent's "Thinks with" under a step of its brain screens may see it able to think first.
   const answer = () => {
     void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
-    if (ask.from) void api.chat.answerNow(orgId, ask.from).catch(() => undefined);
+    if (ask.from) answerOnce(ask.from, (id) => api.chat.answerNow(orgId, id));
   };
   // Opened for one agent: its name in the title.
   const one = named?.length === 1 ? dir.agentById.get(named[0] ?? "") : undefined;
@@ -294,7 +302,7 @@ function FlowScreen({
   const ai = useAiAccounts(orgId, bare);
   // Signing a login in again is never done before it starts, even when that login reads as free.
   const planAccount =
-    bare && !again && view.page === "plan" ? freePlanAccount(ai.data?.accounts, view.choice) : undefined;
+    bare && !again && !more && view.page === "plan" ? freePlanAccount(ai.data?.accounts, view.choice) : undefined;
   const hasPlan = planAccount !== undefined;
   // That plan's next step is an agent that thinks with it, for whoever may make one (never over one being made).
   const makeWith = planAccount && ask.forNew !== "1" && makesAgents(org) ? planAccount : undefined;
@@ -307,8 +315,9 @@ function FlowScreen({
         : t("noAi.lockedAdmins");
   // The next page, pushed over this one: the system's back comes back here.
   const go = (next: PushedPage) => router.push(connectAiHref(flowId, depth + 1, next) as never);
-  // Pronto: every page of the flow goes, down to its first, back to where it was opened from.
-  const leave = () => router.dismiss(depth);
+  // Done: every page of the flow goes, down to its first, back to where it was opened from; a step of an agent's
+  // brain screens takes its "Add account" along, back on its "Thinks with" (`brain-flow.ts`).
+  const leave = () => router.dismiss(depth + (ask.brain === "1" ? 1 : 0));
   const insets = useSafeAreaInsets();
   // Where the bar ends: on Android the navigator's own (Material 3's 64-point bar under the status bar), on iOS its 44.
   const headerHeight = useHeaderHeight();
@@ -337,6 +346,8 @@ function FlowScreen({
   const onPageScroll = useScrolledBar(usePane() === null);
   const focused = useIsFocused();
   const done = keySaved || planDone || accountAdded || hasPlan;
+  // After a plan's sign-in, one more account of the same maker, straight to its next sign-in.
+  const anotherOf = view.page === "plan" && (planDone || accountAdded) ? view.choice : null;
   const step = flowStep(view, done);
   const home = view.page === "home" && !done;
   // The back arrow's color on Android, set on every page: the bar keeps the last one set, so a first page that
@@ -352,9 +363,11 @@ function FlowScreen({
   const title = done
     ? t("connectAi.done")
     : view.page === "home"
-      ? one
-        ? t("mobile.ai.question", agentGrammar(one.name))
-        : t("mobile.ai.questionAny")
+      ? more
+        ? t("aiAccounts.addFlow.title")
+        : one
+          ? t("mobile.ai.question", agentGrammar(one.name))
+          : t("mobile.ai.questionAny")
       : pageTitle(t, view);
   const page = hold ? (
     <PlanHoldNote org={org} inset />
@@ -373,6 +386,7 @@ function FlowScreen({
       {...(again ? { again } : {})}
       locked={locked}
       bare={bare}
+      more={more}
       onAccount={() => {
         setAccountAdded(true);
         void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
@@ -443,7 +457,7 @@ function FlowScreen({
               <Text variant="display2" accessibilityRole="header">
                 {title}
               </Text>
-              {hold ? null : (
+              {hold || more ? null : (
                 <Text variant="subhead" tone="muted">
                   {t("mobile.ai.questionLead")}
                 </Text>
@@ -495,6 +509,18 @@ function FlowScreen({
                   // Criar agente takes the flow's place: its back lands where the flow was opened from.
                   leave();
                   router.push(`/new-agent?account=${encodeURIComponent(makeWith.id)}` as never);
+                }}
+              />
+            ) : null}
+            {anotherOf && !makeWith ? (
+              <Button
+                variant="secondary"
+                wide
+                label={t("aiAccounts.addFlow.another", { brand: planLabel(t, anotherOf) })}
+                onPress={() => {
+                  // The next sign-in takes this flow's place: its back lands where the flow was opened from.
+                  leave();
+                  openConnectAi({ plan: anotherOf, more: "1" });
                 }}
               />
             ) : null}

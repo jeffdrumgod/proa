@@ -103,7 +103,6 @@ export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask"
       title={mode === "pin" ? t("dashboards.newWidget.pinTitle") : t("dashboards.newWidget.title")}
       description={mode === "pin" ? t("dashboards.newWidget.pinSubtitle") : t("dashboards.newWidget.cardSubtitle")}
       closeLabel={t("common.close")}
-      width={620}
       className="db-dialog nw"
     >
       {open && (
@@ -195,7 +194,7 @@ function NewWidgetBody({
   const aiStatus = useAiStatusSince(orgId, needsAi);
   const aiBack = Boolean(draft && widgetAiReady(draft, aiStatus));
   const retested = useRef(false);
-  const aiWay = useWidgetAiWay(draft?.agentId, draft?.failure?.detail);
+  const aiWay = useWidgetAiWay(draft?.agentId, draft?.failure?.detail, { overDialog: true });
 
   // A draft nobody created is deleted when the dialog closes or another test replaces it (the server sweeps any
   // left behind after a day). `pending` is the draft still to delete; one being created is kept.

@@ -1,6 +1,7 @@
 import type { DeletionProofInput } from "@agenteschat/client";
 import { liveActivitySignOut } from "@/features/live-activity/sign-out";
 import { forgetSuggestions } from "@/features/share/suggestions";
+import { clearWatchLink } from "@/features/watch/link";
 import { authClient, authedFetch } from "@/lib/auth";
 import { forgetGateSession } from "@/lib/gate";
 import { outboxStoreFor } from "@/lib/outbox";
@@ -44,6 +45,8 @@ export async function signOutOf(server: string, last = false): Promise<void> {
   await liveActivitySignOut(server);
   // And its agents in the share sheet's suggestions (ADR 0213).
   await forgetSuggestions();
+  // And the Apple Watch's session (ADR 0279).
+  clearWatchLink();
   await authClient(server)
     .signOut({ fetchOptions: { timeout: SIGN_OUT_WAIT_MS } })
     .catch(() => {});

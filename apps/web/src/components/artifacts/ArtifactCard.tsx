@@ -11,7 +11,7 @@ import {
   previewKind,
   previewKindOfName,
 } from "@agenteschat/client/lib/files";
-import { Button, Icon, type IconName, Menu, Tip } from "@agenteschat/ui";
+import { Button, Icon, type IconName, MoreMenu, Tip } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +29,7 @@ import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { FileAudio } from "./FileAudio";
-import { FileVideo, MAX_THUMB_BYTES, usePreviewUrl } from "./FileView";
+import { FileVideo, MAX_THUMB_BYTES, usePageText, usePreviewUrl } from "./FileView";
 import { HtmlFrame } from "./HtmlFrame";
 import { MermaidDiagram } from "./Mermaid";
 import { PdfCover } from "./PdfCover";
@@ -42,6 +42,8 @@ const COVER_FILES = 4;
 const COVER_LINES = 12;
 /** The start of a document drawn on its cover (cut at a line, never mid-word). */
 const COVER_CHARS = 1200;
+/** HTML files up to a page's limit (`ARTIFACT_LIMITS.htmlBytes`) are drawn on their tile; bigger ones in the viewer. */
+const MAX_PAGE_COVER_BYTES = 2_000_000;
 
 /**
  * An attachment on a message as a tile of one size, so several sit side by side: what it holds drawn small on top
@@ -230,6 +232,13 @@ export function ArtifactCard({ artifact: ref, alone = false }: { artifact: Artif
           fallback={<TypeCover content={content} />}
         />
       ),
+    });
+  // An HTML file is drawn small as a page, as an agent's page is.
+  if (previewKind(content.contentType, content.name) === "page" && content.size <= MAX_PAGE_COVER_BYTES)
+    return tile({
+      icon,
+      meta,
+      cover: <FilePageCover content={content} artifactId={a.id} version={a.shownVersion} title={a.title} />,
     });
   return tile({
     icon,
@@ -483,15 +492,9 @@ function TileActions({
           onClick={first.run}
         />
       )}
-      <Menu
-        align="end"
-        label={label}
-        trigger={
-          <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
-        }
-      >
+      <MoreMenu label={label} title={t("artifacts.moreShort")}>
         <MenuEntries entries={actions().filter((e) => !(e.kind === "item" && e.id === quick))} />
-      </Menu>
+      </MoreMenu>
     </>
   );
 }
@@ -692,6 +695,33 @@ function FileCover({ content }: { content: ArtifactFileContent }) {
   );
 }
 
+/** An HTML file's cover: its page drawn small, not run, once its text is here; its type if it can't be read. */
+function FilePageCover({
+  content,
+  artifactId,
+  version,
+  title,
+}: {
+  content: ArtifactFileContent;
+  artifactId: string;
+  version: number;
+  title: string;
+}) {
+  const { t } = useTranslation();
+  const { html, failed } = usePageText(content, artifactId, version, true);
+  if (failed) return <TypeCover content={content} />;
+  if (html === null) return null;
+  // Drawn with its scripts off: a file's code (an upload, an e-mail's attachment) runs only once someone opens it.
+  return (
+    <PageThumbnail
+      html={html}
+      label={t("artifacts.htmlPreview")}
+      title={t("artifacts.htmlFrame", { title })}
+      scripts={false}
+    />
+  );
+}
+
 /** No preview: the type's icon and its extension, quiet in the middle. */
 function TypeCover({ content }: { content: ArtifactFileContent }) {
   const ext = extensionOf(content.name).toUpperCase();
@@ -705,7 +735,18 @@ function TypeCover({ content }: { content: ArtifactFileContent }) {
 
 /** The page drawn at `PAGE_WIDTH` and scaled to the tile's width. */
 const PAGE_WIDTH = 1000;
-function PageThumbnail({ html, label, title }: { html: string; label: string; title: string }) {
+function PageThumbnail({
+  html,
+  label,
+  title,
+  scripts = true,
+}: {
+  html: string;
+  label: string;
+  title: string;
+  /** Off for an HTML file: drawn, nothing in it run (`HtmlFrame`). */
+  scripts?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.25);
   useEffect(() => {
@@ -727,7 +768,7 @@ function PageThumbnail({ html, label, title }: { html: string; label: string; ti
       aria-label={label}
       style={{ "--page-scale": scale } as CSSProperties}
     >
-      <HtmlFrame html={html} title={title} className="artifact-tile__page-frame" thumbnail />
+      <HtmlFrame html={html} title={title} className="artifact-tile__page-frame" thumbnail scripts={scripts} />
     </div>
   );
 }

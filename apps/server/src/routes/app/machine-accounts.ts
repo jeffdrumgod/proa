@@ -13,9 +13,12 @@ import {
   moveAccountInOrder,
   planKeyFallbackOn,
   publishMachineAgentsChanged,
+  RELEASE_AGENTS_MAX,
   refreshAiAccounts,
+  releaseAccountAgents,
   removeMachineAccount,
   renameMachineAccount,
+  retryHeldAccount,
   sendAccountLoginCode,
   setAccountPermissions,
   setAccountServes,
@@ -430,6 +433,25 @@ export function machineAccountRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/accounts/{accountId}/retry",
+      tags,
+      security,
+      summary: "Try a held account again (whoever manages it)",
+      description:
+        "Lifts the hold its provider's refusal put on it (`hold`), for every login of the account: the next turn tries it, and holds it again if the provider still refuses.",
+      request: { params: AccountParams },
+      responses: { 200: json(MachineAccount), ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId, accountId } = c.req.valid("param");
+      const account = await retryHeldAccount({ db, pubsub }, c.get("user").id, orgId, machineId, accountId);
+      return c.json(account, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "delete",
       path: "/organizations/{orgId}/machines/{machineId}/accounts/{accountId}",
       tags,
@@ -628,6 +650,59 @@ export function machineAccountRoutes(deps: AppDeps) {
       );
       if (result.agentIds.length) await publishMachineAgentsChanged(pubsub, orgId);
       return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-accounts/{accountId}/release",
+      tags,
+      security,
+      summary: "Take agents off an AI account (its Agentes page)",
+      description:
+        "Each agent goes where it would if the account were removed (`to`): another account of the same owner, kind and computer, first in the order of use, else its computer's own sign-in, else the API. Whoever manages the account takes any agent off it; anyone else only the agents they own or manage (else `skipped` with `not_allowed`). One not on the account: `skipped` with `not_on_account`. `preview`: what would happen, nothing changed. Audited per agent as `agent.brain` (`via: account`).",
+      request: {
+        params: PlanParams,
+        body: body(
+          z.object({
+            agentIds: z.array(z.uuid()).max(RELEASE_AGENTS_MAX),
+            preview: z.boolean().optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            results: z.array(
+              z.object({
+                agentId: z.uuid(),
+                status: z.enum(["moved", "skipped"]),
+                reason: z.enum(["not_allowed", "not_on_account"]).optional(),
+                to: z
+                  .union([
+                    z.object({ kind: z.literal("account"), accountId: z.uuid(), name: z.string() }),
+                    z.object({ kind: z.literal("own") }),
+                    z.object({ kind: z.literal("api") }),
+                  ])
+                  .optional(),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const results = await releaseAccountAgents(
+        { db, pubsub },
+        c.get("user").id,
+        orgId,
+        accountId,
+        c.req.valid("json"),
+      );
+      return c.json({ results }, 200);
     },
   );
 

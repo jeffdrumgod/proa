@@ -11,6 +11,7 @@ import {
   SETUP_STALL_MS,
 } from "@agenteschat/client/lib/devices";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { deviceTarget } from "@/components/devices/DeviceNotice";
 import { createFakeApi, ENG_ID, fakeDevicesOf, fakeMachinesOf } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { ANA, acmeDevices, acmeState, BUILD_PC, IMAC, IPHONE, LIA, MAC, ORG_ID, PIXEL, RUI } from "./fixtures/devices";
@@ -1276,7 +1277,7 @@ describe("A device's page", () => {
 
   test("an iPhone follows its Mac", async () => {
     await open(`/org/${ORG_ID}/settings/devices/phones/${IPHONE}`);
-    expect(document.querySelector(".settings-rows")?.textContent).toContain("Same as Sam's MacBook Pro");
+    expect(document.querySelector(".ac-setrows")?.textContent).toContain("Same as Sam's MacBook Pro");
   });
 
   test("a brought computer offline for a known cause: plain words, the command only under Technical details", async () => {
@@ -1473,7 +1474,7 @@ describe("A device's page", () => {
     });
     const only = screen().getByRole("switch", { name: "Use only this computer's internet" });
     expect(only.getAttribute("aria-checked")).toBe("false");
-    expect(only.closest(".settings-row")?.classList.contains("settings-row--nested")).toBe(true);
+    expect(only.closest(".ac-setrow")?.classList.contains("ac-setrow--nested")).toBe(true);
     await click(only);
     await settle(4);
     expect(
@@ -1562,7 +1563,7 @@ describe("A device's page", () => {
 
   test("an admin turns every computer's help off for the workspace from the devices list", async () => {
     const { state } = await open(`/org/${ORG_ID}/settings/devices`);
-    const all = screen().getByRole("switch", { name: "Computers help when the team's is full or away" });
+    const all = screen().getByRole("switch", { name: "Computers help when the team's computer is full or away" });
     expect(all.getAttribute("aria-checked")).toBe("true");
     await click(all);
     await settle(4);
@@ -1683,6 +1684,42 @@ describe("In the chat and the inbox", () => {
     const read = document.querySelector(".ib-read") as HTMLElement;
     await click(within(read).getByRole("button", { name: "Allow once" }));
     expect(calls(state, "devices.decideAccess")[0]?.args).toEqual([ORG_ID, "ar-1", "once"]);
+    expect(document.body.textContent).toContain("Allowed once.");
+    expect(read.textContent).not.toContain("code session");
+  });
+
+  test("asked in a code session: who sees the phone, Allow for this session, still a yes once (ADR 0215 §18)", async () => {
+    const state = acmeState();
+    const asked = notification({
+      id: "n-dev",
+      kind: "device.access_request" as never,
+      waiting: true,
+      actors: [{ type: "agent", id: LIA }],
+      source: {
+        requestId: "ar-1",
+        phoneId: IPHONE,
+        label: "Sam's iPhone 16",
+        userId: RUI,
+        runId: "run-2",
+        codeSessionId: "cs-1",
+      } as never,
+      latest: { title: "Rui", text: "Record the checkout" },
+    });
+    state.notifications = [asked];
+    await open(`/org/${ORG_ID}/notifications`, undefined, state);
+    // The notice still opens the phone, not the session.
+    expect(deviceTarget(asked)).toBe(`phones/${IPHONE}`);
+    await click(document.querySelector('[data-n="n-dev"]') as HTMLElement);
+    const read = document.querySelector(".ib-read") as HTMLElement;
+    expect(read.textContent).toContain("Lia (for Rui) asks to use Sam's iPhone 16");
+    // Said above the decision, in the open item's own text style.
+    expect([...read.querySelectorAll(".ib-read__say")].map((p) => p.textContent)).toContain(
+      "It's for a code session: everyone in it, now or later, sees its screen while the session is open.",
+    );
+    expect(within(read).queryByRole("button", { name: "Allow once" })).toBeNull();
+    await click(within(read).getByRole("button", { name: "Allow for this session" }));
+    expect(calls(state, "devices.decideAccess")[0]?.args).toEqual([ORG_ID, "ar-1", "once"]);
+    expect(document.body.textContent).toContain("Allowed for this session.");
   });
 
   test("an agent waits for a folder on my computer: No from the inbox, never a yes", async () => {

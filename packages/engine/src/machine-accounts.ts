@@ -39,6 +39,7 @@ import {
   type PubSub,
   parseAccounts,
   parseSecretBox,
+  providerAppealUrl,
   type RunnerAccountInfo,
   SHARED_ACCOUNTS_PROTOCOL,
   SHARED_CODEX_PROTOCOL,
@@ -106,6 +107,7 @@ import {
 } from "./machines";
 import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
+import { firstIn, productEvent } from "./product-events";
 import { runState } from "./run-state";
 import { runnerUpdateWay } from "./runner-update";
 import { queueTeamWatch } from "./team-watch";
@@ -171,6 +173,11 @@ export interface MachineAccountView {
    * while signed in, or where the computer didn't say.
    */
   signedOut: AccountSignOutView | null;
+  /**
+   * Its provider put it on hold or restricted it (a turn's refusal said so): since when, and the provider's appeal
+   * link when its CLI printed one. No turn goes to it while held. Null: not held.
+   */
+  hold: AccountHoldView | null;
   /** Whose it is; null: nobody's (its person was deleted, or the desktop app signed it in where nobody paired). */
   ownerId: string | null;
   ownerName: string | null;
@@ -273,6 +280,15 @@ export interface AccountSignOutView {
   said: string | null;
 }
 
+/** `MachineAccountView.hold`. */
+export interface AccountHoldView {
+  at: string;
+  appealUrl: string | null;
+}
+
+const holdView = (row: MachineAccountRow): AccountHoldView | null =>
+  row.providerHold ? { at: row.providerHold.at, appealUrl: row.providerHold.appealUrl ?? null } : null;
+
 const signOutView = (row: MachineAccountRow, mine: boolean): AccountSignOutView | null =>
   row.status === "signed_out" && row.signedOut
     ? {
@@ -300,6 +316,7 @@ function accountView(
     status: statusOf(row.status),
     statusKnown: !row.statusUnknown,
     signedOut: signOutView(row, mine),
+    hold: holdView(row),
     ownerId: row.createdBy,
     ownerName,
     mine,
@@ -318,15 +335,22 @@ function accountView(
 }
 
 /** `MachineAccountView.movable`, as `chainWhere` in `spill.ts` reads it, short of whom the account serves. */
-const runMayMoveTo = (row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status">) =>
+const runMayMoveTo = (
+  row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status" | "providerHold">,
+) =>
   (NEXT_ACCOUNT_KINDS as readonly string[]).includes(row.kind) &&
   row.provider === null &&
   row.authMethod !== "api_key" &&
   row.shared &&
-  row.status === "active";
+  row.status === "active" &&
+  !row.providerHold;
 
 /** The accounts of an order of use that have a place in it (`MachineAccountView.movable`). */
-const movableRow = and(eq(machineAccounts.shared, true), eq(machineAccounts.status, "active"));
+const movableRow = and(
+  eq(machineAccounts.shared, true),
+  eq(machineAccounts.status, "active"),
+  isNull(machineAccounts.providerHold),
+);
 
 /**
  * People would see a difference: a window moved a point or more, its reset moved, it was read again or carried over
@@ -543,6 +567,11 @@ export async function releaseAgents(
   now = new Date(),
   /** Only these agents (a plan taken back from them); omitted = every agent on the accounts. */
   only?: readonly string[],
+  /**
+   * `next`: `only` go first to another account of their account's owner, as when the account is removed (an account's
+   * "Agentes" taking agents off it); a plan taken back never does.
+   */
+  options: { next?: boolean } = {},
 ) {
   if (accountIds.length === 0 || only?.length === 0) return [];
   // People's own AI for the right hand (ADR 0137 §11) goes too: their DM is back on the workspace's, not on a sign-in
@@ -552,7 +581,7 @@ export async function releaseAgents(
       .delete(rightHandBrains)
       .where(and(eq(rightHandBrains.orgId, orgId), inArray(rightHandBrains.brainAccountId, accountIds)));
   }
-  const moved = only ? [] : await moveToNextAccount(db, orgId, accountIds, now);
+  const moved = only && !options.next ? [] : await moveToNextAccount(db, orgId, accountIds, now, only);
   // Gemini, Grok and Devin never think with the computer's own sign-in (`accountOnlyBrain`): without an account, the API.
   const ownSignIn = sql`(exists (select 1 from ${machines} m where m.id = "agents"."machine_id"
     and m.paired_by_user_id = "agents"."owner_user_id")
@@ -583,7 +612,13 @@ export async function releaseAgents(
 }
 
 /** `releaseAgents`' first step: the agents that another account of their account's owner takes. */
-async function moveToNextAccount(db: Executor, orgId: string, accountIds: string[], now: Date) {
+async function moveToNextAccount(
+  db: Executor,
+  orgId: string,
+  accountIds: string[],
+  now: Date,
+  only?: readonly string[],
+) {
   const next = sql`(select ${machineAccounts.id} from ${machineAccounts}
     join ${machineAccounts} gone on gone.org_id = ${machineAccounts.orgId} and gone.machine_id = ${machineAccounts.machineId}
       and gone.kind = ${machineAccounts.kind} and gone.created_by = ${machineAccounts.createdBy}
@@ -596,7 +631,14 @@ async function moveToNextAccount(db: Executor, orgId: string, accountIds: string
   const rows = await db
     .update(agents)
     .set({ brainAccountId: next, updatedAt: now })
-    .where(and(eq(agents.orgId, orgId), inArray(agents.brainAccountId, accountIds), sql`${next} is not null`))
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        inArray(agents.brainAccountId, accountIds),
+        only ? inArray(agents.id, [...only]) : undefined,
+        sql`${next} is not null`,
+      ),
+    )
     .returning({ id: agents.id });
   return rows.map((r) => r.id);
 }
@@ -909,6 +951,19 @@ async function settleAccount(
       target: { type: "machine_account", id: row.id },
       details: { machineId: machine.id, kind: row.kind, plan, ...(row.provider ? { provider: row.provider } : {}) },
     });
+    // Product analytics: a plan signed in for good (the guarded update above lets one path through).
+    if (done.status === "active")
+      await productEvent(db, {
+        orgId,
+        userId: row.createdBy,
+        event: "ai_account_connected",
+        props: {
+          kind: row.kind,
+          ...(row.provider ? { provider: row.provider } : {}),
+          ...(plan ? { plan } : {}),
+        },
+        first: { event: "first_ai_account_connected", is: firstIn.aiAccount(orgId) },
+      });
     return { row: done, released: [], changed: true };
   }
   const same =
@@ -1385,7 +1440,7 @@ export async function touchMachineAccount(db: Executor, orgId: string, accountId
   const now = new Date();
   await db
     .update(machineAccounts)
-    .set({ lastUsedAt: now, lastSuccessAt: now })
+    .set({ lastUsedAt: now, lastSuccessAt: now, providerHold: null })
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
 }
 
@@ -1410,25 +1465,95 @@ export function accountFailureCause(code: string, cause?: ProviderFailureCause):
   return null;
 }
 
-/** A Claude Code turn on the account failed for `cause`: kept on its row, and told the operator (`account.failure`). */
+/**
+ * A Claude Code turn on the account failed for `cause`: kept on its row, and told the operator (`account.failure`).
+ * Shut off by Claude (`account_disabled`: on hold, restricted, suspended), every login of that account is held
+ * (`holdAccount`). Returns the computer of an account held just now, for its people to see it at once.
+ */
 export async function noteAccountFailure(
   db: Executor,
-  failure: { orgId: string; accountId: string; code: string; cause: ProviderFailureCause; httpStatus?: number },
-) {
+  failure: {
+    orgId: string;
+    accountId: string;
+    code: string;
+    cause: ProviderFailureCause;
+    httpStatus?: number;
+    /** What the CLI said: the provider's appeal link is read from it. */
+    said?: string;
+  },
+): Promise<{ heldOn: string } | undefined> {
+  const { said, ...told } = failure;
   const [row] = await db
     .update(machineAccounts)
     .set({ lastFailureCause: failure.cause, lastFailureAt: new Date() })
     .where(and(eq(machineAccounts.orgId, failure.orgId), eq(machineAccounts.id, failure.accountId)))
-    .returning({
-      machineId: machineAccounts.machineId,
-      kind: machineAccounts.kind,
-      authMethod: machineAccounts.authMethod,
-    });
+    .returning();
   if (!row) return;
-  await recordAccountFailure(db, { ...failure, ...row });
+  await recordAccountFailure(db, {
+    ...told,
+    machineId: row.machineId,
+    kind: row.kind,
+    authMethod: row.authMethod,
+  });
+  if (failure.cause === "account_disabled" && row.kind === "claude_code" && (await holdAccount(db, row, said)))
+    return { heldOn: row.machineId };
   // A refusal while its status can't be read may be a sign-in that ended: looked at now, once in 10 minutes.
   if (failure.cause === "auth_rejected")
     await queueTeamWatch(db, failure.orgId, `refused:${failure.accountId}:${Math.floor(Date.now() / 600_000)}`);
+}
+
+/**
+ * Its provider holds the account: every login of it is held now, with the appeal link `said` carries, and its
+ * people are told (`team_watch`). True when it wasn't held before.
+ */
+async function holdAccount(db: Executor, row: MachineAccountRow, said = "") {
+  const appealUrl = providerAppealUrl(said);
+  const hold = { at: new Date().toISOString(), ...(appealUrl ? { appealUrl } : {}) };
+  const ids = (await sameLogins(db, row)).map((r) => r.id);
+  const held = await db
+    .update(machineAccounts)
+    .set({ providerHold: hold })
+    .where(
+      and(eq(machineAccounts.orgId, row.orgId), inArray(machineAccounts.id, ids), isNull(machineAccounts.providerHold)),
+    )
+    .returning({ id: machineAccounts.id });
+  if (held.length === 0) return false;
+  await queueTeamWatch(db, row.orgId, `held:${row.id}:${hold.at}`);
+  return true;
+}
+
+/**
+ * "Tentar de novo" on a held account (its appeal went through, say): whoever manages it lifts the hold of every login
+ * of it, and the next turn tries it. Still held, that turn holds it again.
+ */
+export async function retryHeldAccount(
+  deps: MachineAccountDeps,
+  userId: string,
+  orgId: string,
+  machineId: string,
+  accountId: string,
+): Promise<MachineAccountView> {
+  const { membership, machine } = await memberMachine(deps.db, userId, orgId, machineId);
+  const account = await getListedAccount(deps.db, orgId, machine.id, accountId);
+  if (!account) throw new NotFoundError("Account not found", "account.not_found");
+  if (!managesAccount(account, accountPersonOf(userId, membership))) {
+    throw new ForbiddenError("Only whoever manages this account can try it again", "account.not_owner");
+  }
+  if (!account.providerHold) return accountViewOf(deps.db, orgId, account, userId);
+  const ids = (await sameLogins(deps.db, account)).map((r) => r.id);
+  await deps.db
+    .update(machineAccounts)
+    .set({ providerHold: null, updatedAt: new Date() })
+    .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, ids)));
+  await recordAudit(deps.db, {
+    orgId,
+    actor: { type: "person", id: userId },
+    action: "account.hold_cleared",
+    target: { type: "machine_account", id: account.id },
+    details: { machineId: machine.id, kind: account.kind },
+  });
+  await publishAccountsChanged(deps.pubsub, orgId, machine.id);
+  return accountViewOf(deps.db, orgId, { ...account, providerHold: null }, userId);
 }
 
 /** One row of the organization's accounts, on that machine, whatever its status. */

@@ -7,8 +7,10 @@ import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { browserTimezone } from "../lib/routines";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { fetchServerRelease } from "../lib/server-release";
+import type { SurfaceView, ViewBoard, ViewScreen, ViewTask } from "../lib/surface-view";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { createLiveApi } from "../live/api";
+import type { PluginCatalog, PluginInstall } from "../plugins/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
 import type {
@@ -27,6 +29,7 @@ import type {
   AccountLoginStatus,
   AccountOrderGroup,
   AccountPermissions,
+  AccountReleaseResult,
   ActiveRun,
   Agent,
   AgentAccess,
@@ -43,6 +46,7 @@ import type {
   AgentLineChange,
   AgentMailbox,
   AgentOwnMcp,
+  AgentPerformance,
   AgentPlanUsage,
   AgentProposal,
   AgentProxies,
@@ -167,6 +171,7 @@ import type {
   JoinClaim,
   JoinRequest,
   LearnedSkill,
+  LinkPreview,
   LocalSpeech,
   Machine,
   MachineAccess,
@@ -273,7 +278,6 @@ import type {
   SurfaceLinkCode,
   SurfaceLinks,
   SurfaceNudge,
-  SurfacePage,
   TalkAsk,
   TaskManagerView,
   TaskOutput,
@@ -319,6 +323,8 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+/** A view page's secret on its request: the page has no session cookie to send. */
+const viewSession = (session: string) => ({ headers: { authorization: `Bearer ${session}` } });
 /** `?others=1`: a list that also holds everyone else's personal connections (who manages connectors gets them). */
 const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
@@ -589,6 +595,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       stopHold: (orgId, agentId, holdId) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/holds/${enc(holdId)}`, { method: "DELETE" }),
     },
+    plugins: {
+      catalog: (orgId) => request<PluginCatalog>(`${org(orgId)}/plugins/catalog`),
+      list: async (orgId) => (await request<{ plugins: PluginInstall[] }>(`${org(orgId)}/plugins`)).plugins,
+      get: async (orgId, id) => (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/${enc(id)}`)).plugin,
+      install: async (orgId, input) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins`, { json: input })).plugin,
+      restart: async (orgId, id, input = {}) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/${enc(id)}/restart`, { json: input })).plugin,
+      remove: (orgId, id) => request<void>(`${org(orgId)}/plugins/${enc(id)}`, { method: "DELETE" }),
+    },
     vault: {
       overview: (orgId) => request<VaultOverview>(`${org(orgId)}/vault`),
       item: (orgId, itemId) => request<VaultItemDetail>(`${org(orgId)}/vault/items/${enc(itemId)}`),
@@ -625,6 +641,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             lang: query.lang,
           },
         }),
+    },
+    links: {
+      preview: (orgId, url, messageId) =>
+        request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
     },
     reminders: {
       create: (orgId, input) => request<Reminder>(`${org(orgId)}/reminders`, { json: input }),
@@ -700,6 +720,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       updateMe: (input) => request<void>("/api/app/me", { method: "PATCH", json: input }),
       setWorkArea: (area) => request<void>("/api/app/me/work-area", { method: "PUT", json: { area } }),
+      setProductAnalytics: (on) => request<void>("/api/app/me/product-analytics", { method: "PUT", json: { on } }),
+      track: (call, body) => request<unknown>(`/api/app/t/${call}`, { json: body, keepalive: true }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
       addPassword: (password) => request<void>("/api/app/me/password", { json: { password } }),
       signIns: () => request<{ providers: SignInMethod[] }>("/api/app/me/sign-ins"),
@@ -711,24 +733,34 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       changeEmail: (input) => request<EmailChange>("/api/app/account/email", { json: input }),
       undoEmailChange: (token) => request<{ email: string }>("/api/app/email-undo", { json: { token } }),
     },
+    views: {
+      open: (token) => request<{ session: string; view: SurfaceView }>("/api/app/view/open", { json: { token } }),
+      me: (session) => request<SurfaceView>("/api/app/view/me", viewSession(session)),
+      board: (session) => request<ViewBoard>("/api/app/view/board", viewSession(session)),
+      task: (session, taskId) => request<ViewTask>(`/api/app/view/tasks/${enc(taskId)}`, viewSession(session)),
+      screen: (session) => request<ViewScreen>("/api/app/view/screen", viewSession(session)),
+      takeover: (session) =>
+        request<{ handoff: BrowserHandoff; view: SurfaceView }>("/api/app/view/screen/takeover", {
+          json: {},
+          ...viewSession(session),
+        }),
+      done: (session) =>
+        request<{ handoff: BrowserHandoff | null }>("/api/app/view/screen/done", { json: {}, ...viewSession(session) }),
+    },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
       mintCode: (orgId) => request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: {} }),
-      confirm: (linkId) => request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: {} }),
+      confirm: (linkId, digits) =>
+        request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: digits ? { digits } : {} }),
       remove: (linkId) => request<void>(`/api/app/me/surface-links/${enc(linkId)}`, { method: "DELETE" }),
+      setWorkspace: (linkId, orgId) =>
+        request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/workspace`, { method: "PUT", json: { orgId } }),
       setNudge: (linkId, input) =>
         request<SurfaceNudge>(`/api/app/me/surface-links/${enc(linkId)}/nudge`, { method: "PATCH", json: input }),
-      setPin: (linkId, pin) =>
-        request<void>(`/api/app/me/surface-links/${enc(linkId)}/pin`, { method: "PUT", json: { pin } }),
       undo: (token) =>
         request<{ unlinked: boolean; surface: string; display: string | null }>("/api/app/surface-undo", {
           json: { token },
         }),
-      openPage: (token) => request<SurfacePage>("/api/app/surface-page/open", { json: { token } }),
-      decidePage: (token, decision, pin) =>
-        request<SurfacePage>("/api/app/surface-page/decide", { json: { token, decision, ...(pin ? { pin } : {}) } }),
-      emailPin: (token) => request<void>("/api/app/surface-page/pin-email", { json: { token } }),
-      pinFromEmail: (token, pin) => request<{ surface: string }>("/api/app/surface-pin", { json: { token, pin } }),
     },
     push: {
       webKey: async () =>
@@ -956,6 +988,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     agents: {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),
+      performance: (orgId, agentId) => request<AgentPerformance>(`${org(orgId)}/agents/${enc(agentId)}/performance`),
       team: (orgId) => request<Team>(`${org(orgId)}/team`),
       setLines: (orgId, changes) =>
         request<{ previous: AgentLineChange[] }>(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),
@@ -1588,6 +1621,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ agentIds: string[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/take-back`, {
           json: agentId ? { agentId } : {},
         }),
+      releaseAccountAgents: (orgId, accountId, agentIds, preview) =>
+        request<{ results: AccountReleaseResult[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/release`, {
+          json: { agentIds: [...agentIds], ...(preview ? { preview: true } : {}) },
+        }),
       setAccountServes: (orgId, accountId, serves) =>
         request<{ serves: PlanServes; agentIds: string[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/serves`, {
           method: "PUT",
@@ -1613,6 +1650,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, {
           method: "PATCH",
           json: { label },
+        }),
+      retryAccount: (orgId, machineId, accountId) =>
+        request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}/retry`, {
+          json: {},
         }),
       removeAccount: (orgId, machineId, accountId) =>
         request<void>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, { method: "DELETE" }),
@@ -2217,6 +2258,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/answer`, { json: input }),
       dismiss: (orgId, questionId) =>
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/dismiss`, { json: {} }),
+      shareLocation: (orgId, questionId, input) =>
+        request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/location`, { json: input }),
     },
     secrets: {
       get: (orgId, requestId) => request<SecretRequest>(`${org(orgId)}/secret-requests/${enc(requestId)}`),

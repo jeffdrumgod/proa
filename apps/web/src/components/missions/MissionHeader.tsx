@@ -11,16 +11,16 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
-  formatSpan,
   isOpenMission,
   missionCells,
   missionCellTitles,
+  missionSince,
   missionTasks,
   planCells,
   planCellTitles,
 } from "@agenteschat/client/lib/missions";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { AvatarStack, Button, Icon, Menu, MenuItem, MenuSeparator } from "@agenteschat/ui";
+import { AvatarStack, Button, Icon, Menu, MenuItem, MenuSeparator, MoreMenu } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -200,11 +200,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                 <span className="mh__files-label">{t("missions.pinned.files")}</span>
               </Button>
             )}
-            <Menu
-              align="end"
-              label={t("missions.menu.label")}
-              trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={t("missions.pinned.more")} />}
-            >
+            <MoreMenu label={t("missions.pinned.more")}>
               {/* Actions only, each saying what it does; the settings are in their own dialog. */}
               {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
                 <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
@@ -225,12 +221,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                 {t("missions.menu.share")}
               </MenuItem>
               {open && m.canManage && (
-                <MenuItem
-                  icon="archive"
-                  danger
-                  description={t("missions.menu.closeHint")}
-                  onSelect={() => setDialog("close")}
-                >
+                <MenuItem icon="check" description={t("missions.menu.closeHint")} onSelect={() => setDialog("close")}>
                   {t("missions.menu.close")}
                 </MenuItem>
               )}
@@ -246,7 +237,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                   </MenuItem>
                 </>
               )}
-            </Menu>
+            </MoreMenu>
           </div>
         </div>
       </div>
@@ -277,7 +268,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
         {open && (
           <span className="mi-pill">
             <Icon name="clock" size={14} />
-            {t("missions.pinned.since", { span: formatSpan(t, (now - Date.parse(since)) / 1000) })}
+            {missionSince(t, (now - Date.parse(since)) / 1000)}
           </span>
         )}
         {/* The computer is in the executor chip; only a missing one gets its own. */}

@@ -164,7 +164,13 @@ import {
   cliToolSummary,
   verbOfTool,
 } from "./cli-tools";
-import { type CodeSessionContext, codeSessionContext, loseCodeWorktree, recordCodeSessionPlan } from "./code-sessions";
+import {
+  type CodeSessionContext,
+  codeSessionContext,
+  codeSessionResume,
+  loseCodeWorktree,
+  recordCodeSessionPlan,
+} from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionApplies, SUGGEST_CODE_SESSION_TOOL } from "./code-suggestions";
 import {
   fullSignIns,
@@ -474,7 +480,7 @@ import {
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
-import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
+import { closeDoneTurnThread } from "./turn-thread";
 import { slowMarks, type TurnTrace, turnRecorder } from "./turn-trace";
 import {
   budgetUsedPercent,
@@ -626,8 +632,11 @@ export interface EngineDeps {
    * here while a run holds for a person still typing, so the turn doesn't wait for it after.
    */
   prepareCode?(turn: BrainTurn, signal: AbortSignal): Promise<CodeSetup | null>;
-  /** Computers' status (machine hub): a computer brain's availability is checked before its turn. */
-  machines?: Pick<MachineCaller, "status" | "wake">;
+  /**
+   * Computers' status (machine hub): a computer brain's availability is checked before its turn. With `call`, a code
+   * session's fresh CLI session reads its worktree's git state there (ADR 0215 §3).
+   */
+  machines?: Pick<MachineCaller, "status" | "wake"> & Partial<Pick<MachineCaller, "call">>;
   /**
    * A file a computer brain's own tool left in the agent's folder (a `file` event: Codex's image generation), sent to
    * the Drive for this conversation (`shareSavedFile`): its `data.artifact` is the card on the reply. Absent: such
@@ -706,8 +715,6 @@ export interface Transcript {
   cutReply?: string;
   /** The words of the last message it posted (trimmed): saying exactly them again next adds nothing. */
   lastPosted?: string;
-  /** Its first message of its own in a channel's main timeline, which the rest of the run goes under (ADR 0261). */
-  turnLine?: string;
   /**
    * A reply judged `untried` and held back (ADR 0109): nobody saw it. It goes out with the run's next words
    * (`heldWords`), or alone when the run ends without any (a pass, an empty turn, a closing line, a failure).
@@ -746,6 +753,8 @@ export interface Transcript {
   browser?: BrowserTrailStep[];
   /** Its desktop calls since the last post, for the card of what it did there (`meta.desktop`). */
   desktop?: BrowserTrailStep[];
+  /** Its phone calls since the last post, for the lines of what it tested there (`meta.phone`, ADR 0215 §18). */
+  phone?: BrowserTrailStep[];
   /** Tasks the right hand handed on, not yet on a posted message (`meta.tasks`, its chips). */
   tasks?: HandedTask[];
   /** A report it offered about the app, not yet on a posted message (`meta.feedbackOffer`, ADR 0160 §12). */
@@ -1668,8 +1677,6 @@ async function executeRunInner(
   // Where it answers. Long work (ADR 0121) moves it to its anchor's thread mid-run, a move a person asked for to
   // another place (`adoptWork`). In a confidential thread that is under the thread's root, whatever asked.
   let replyThreadId = replyThreadOf({ ...run, confidential: sealedAtClaim });
-  /** Its `say_now` line moved it under that line (ADR 0261) in this claim: an empty thread is undone at its end. */
-  let turnThread = false;
   const where = { channelId: run.channelId, threadId: replyThreadId, agentId: run.agentId, runId: run.id };
   const tellPhase = phaseTeller(
     (phase) => void publishChannelEvent(deps.pubsub, { type: "agent.phase", ...where, phase }).catch(() => {}),
@@ -1751,8 +1758,6 @@ async function executeRunInner(
     }
     if (status === "done" || status === "failed" || status === "canceled") {
       await deps.releaseRunPhones?.(run).catch(() => {});
-      // Its one message was its answer: it ends in the main timeline, as it was asked (ADR 0261).
-      if (turnThread && (await closeEmptyTurnThread(db, run.id).catch(() => false))) placeTurn(null);
     }
     if (status === "done" && standInUsed && !run.background) {
       const line = standInUsed;
@@ -2072,11 +2077,17 @@ async function executeRunInner(
   };
   /**
    * A code session's conversation (ADR 0215): where the session works, read once for the run's turn (`resolveBrain`)
-   * and for the tools it calls (`ctx.codeSession`), and again when the run moves to another conversation.
+   * and for the tools it calls (`ctx.codeSession`), and again when the run moves to another conversation. The run
+   * takes the write there when nobody else holds it, else it only reads, plans and answers (ADR 0215 §15).
    */
   const readCodeSession = async () => {
     const session =
-      channelRow?.kind === "code" ? await codeSessionContext(db, run.orgId, run.channelId, run.agentId) : null;
+      channelRow?.kind === "code"
+        ? await codeSessionContext(db, run.orgId, run.channelId, run.agentId, {
+            claimFor: run.id,
+            pubsub: deps.pubsub,
+          })
+        : null;
     if (session) ctx.codeSession = session;
     else delete ctx.codeSession;
   };
@@ -2089,15 +2100,6 @@ async function executeRunInner(
     if (!ctx.confidential || replyThreadId !== null) return;
     replyThreadId = run.threadRootId;
     where.threadId = replyThreadId;
-  };
-  /** Where it answers now: under `rootId` (its first message), or back in the main timeline (null). */
-  const placeTurn = (rootId: string | null) => {
-    run.threadRootId = rootId ?? run.triggerMessageId;
-    run.replyInThread = rootId !== null;
-    ctx.threadRootId = run.threadRootId;
-    ctx.replyInThread = run.replyInThread;
-    replyThreadId = rootId;
-    where.threadId = rootId;
   };
   /** Its long work (ADR 0121): where the report goes home. */
   let workHome: { id: string; homeThreadId: string | null } | null = null;
@@ -2128,7 +2130,6 @@ async function executeRunInner(
       .from(agentRuns)
       .where(eq(agentRuns.id, run.id));
     if (!row) return;
-    if (row.replyInThread && !run.replyInThread) turnThread = true;
     run.workId = row.workId;
     run.threadRootId = row.threadRootId;
     run.replyInThread = row.replyInThread;
@@ -2784,23 +2785,6 @@ async function executeRunInner(
     const files = Array.isArray(shown.artifacts)
       ? await withFileFacts(tx, run.orgId, shown.artifacts as { id: string; version: number }[])
       : null;
-    // A second message of its own in a channel's main timeline goes under its first, and so does the rest of the run
-    // (ADR 0261): moved here, on the second, a run whose one message is its answer costs nothing more.
-    const opensTurn =
-      !note &&
-      threadId === null &&
-      channelRow?.kind === "channel" &&
-      !ctx.confidential &&
-      !run.workId &&
-      !run.background;
-    const line = opensTurn ? transcript?.turnLine : undefined;
-    if (line && (await openTurnThread(tx, run.id, line))) {
-      placeTurn(line);
-      threadId = line;
-      // The apps keep a live row where it started: it ends in the main timeline and starts over in the thread.
-      await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
-      await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
-    }
     const m = await postAgentMessage(
       tx,
       run,
@@ -2821,8 +2805,6 @@ async function executeRunInner(
       },
       createdAt,
     );
-    // Its first words in a channel's main timeline: kept, so what it posts after them goes in their thread.
-    if (opensTurn && threadId === null && transcript) transcript.turnLine = m.id;
     await linkRunChecks(
       tx,
       run.orgId,
@@ -3015,6 +2997,9 @@ async function executeRunInner(
                 runId: run.id,
                 withOwn: memoryArmOf(run.id) === "with",
                 queryEmbedding,
+                // What its code sessions keep comes where everyone here reads the session too, never in background
+                // work (ADR 0215 §19).
+                withSessions: !run.background,
               }),
             )
             .catch(() => ({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }))
@@ -3598,8 +3583,6 @@ async function executeRunInner(
     delete t.continuation;
     delete t.followThroughVerdict;
     delete t.addsTo;
-    // Its answer to them opens a turn of its own in the channel, not a reply under the last one's first words.
-    delete t.turnLine;
     // What they wrote may be what it lacked: its repetition so far no longer counts, unless it is already ending.
     if (t.stuck?.endAt === undefined) delete t.stuck;
     if (!run.background && !t.steeredBy) {
@@ -3685,7 +3668,11 @@ async function executeRunInner(
 
   /** Moves what a tool returned onto the transcript (cards for the next post) and tells the channel about memory. */
   const absorbToolOutcome = async (use: { name: string; input: unknown }, outcome: InvokeResult) => {
-    absorbBrowserCall(transcript as Transcript, use, outcome.type === "result" && outcome.output.isError === true);
+    absorbBrowserCall(
+      transcript as Transcript,
+      use,
+      outcome.type === "result" ? outcome.output.isError === true : null,
+    );
     if (outcome.type !== "result") return;
     const update = absorbToolData(transcript as Transcript, outcome.output.data);
     const left = filesLeftOff(transcript as Transcript, outcome.output.data);
@@ -3799,6 +3786,23 @@ async function executeRunInner(
   // model's, and its plan would start the task again from the trigger.
   if (isRightHand(agent) && brainPlan.kind !== "model" && run.brain === "model" && transcript.fallback) {
     brainPlan = { kind: "model", ...(brainPlan.missionId ? { missionId: brainPlan.missionId } : {}) };
+  }
+  // A fresh session of the CLI in its code session (after a long pause, a cut or a change of settings) reads where the
+  // work was left off (ADR 0215 §3): the plan, the worktree's git state and its last steps there. Added once the brain
+  // plan settled, so it never enters the prompt key or the session's parts.
+  if (
+    needsContext &&
+    brainPlan.kind !== "model" &&
+    brainPlan.session &&
+    !brainPlan.session.resume &&
+    ctx.codeSession?.place
+  ) {
+    const hub = deps.machines?.call ? (deps.machines as Pick<MachineCaller, "call">) : null;
+    const text = await codeSessionResume(
+      { db, hub },
+      { orgId: run.orgId, channelId: run.channelId, agentId: agent.id, runId: run.id },
+    ).catch(() => null);
+    if (text) transcript.system = [...transcript.system, { turn: true, found: true, text } as ContextBlock];
   }
   if (brainPlan.kind !== "claude_code") onDemandForOtherBrain(transcript);
   // The run's effective brain (ADR 0053 §10): shared code reads it, never the agent's stored brain.
@@ -4490,13 +4494,13 @@ async function executeRunInner(
       later(() => addRunStep(db, run, "context", { spillBack: { from: refused, code: u.code } }));
       return "moved";
     }
-    // The account's limit (not one model's), or it is signed out: the next account in the order takes the turn, the
+    // The account's limit (not one model's), or it is signed out or held by its provider: the next account in the order takes the turn, the
     // right hand's too. An agent pinned to its account waits for it (`nextAccountPlan`). A sign-in a turn found ended
     // doesn't move it: the runner's next look says whether the account is signed out.
     const next =
       u.code === "plan_limit" && !u.scope
         ? await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined)
-        : u.code === "not_logged_in" && plan.account?.status === "signed_out"
+        : (u.code === "not_logged_in" && plan.account?.status === "signed_out") || u.code === "account_on_hold"
           ? await moveToNextAccount("signed_out", (await longNow()) ? underTheLine : undefined)
           : null;
     if (next?.plan) return "moved";
@@ -5938,13 +5942,16 @@ async function executeRunInner(
           ...(cli && ended ? { ended: true as const, ...(call.result?.isError ? { failed: true as const } : {}) } : {}),
         }).catch(() => {});
       };
-      /** Its CLI's plan, kept on the session as each `TodoWrite` lands (ADR 0215 §14), one write after the other. */
+      /**
+       * Its CLI's plan, kept on the session as each `TodoWrite` lands (ADR 0215 §14), one write after the other: only
+       * the run that writes there now sets it (ADR 0215 §15).
+       */
       let planKept: Promise<unknown> = Promise.resolve();
       const keepPlan = (call: OwnCall) => {
         const items = cliLines ? cliPlanOf(call.name, call.input) : null;
         if (!items) return;
         planKept = planKept
-          .then(() => recordCodeSessionPlan({ db, pubsub: deps.pubsub }, run.orgId, run.channelId, items))
+          .then(() => recordCodeSessionPlan({ db, pubsub: deps.pubsub }, run.orgId, run.channelId, items, run.id))
           .catch(() => {});
       };
       /** A call of its own in a code session on the run's trail (`cliTool`), timed from its start. */
@@ -6240,8 +6247,11 @@ async function executeRunInner(
           const account = turnPlan.kind === "claude_code" ? turnPlan.account : undefined;
           if (account && cause) {
             const { httpStatus } = error.provider;
-            const failure = { orgId: run.orgId, accountId: account.id, code: error.code, cause };
-            later(() => noteAccountFailure(db, httpStatus ? { ...failure, httpStatus } : failure));
+            const failure = { orgId: run.orgId, accountId: account.id, code: error.code, cause, said: error.message };
+            later(async () => {
+              const held = await noteAccountFailure(db, httpStatus ? { ...failure, httpStatus } : failure);
+              if (held) await publishAccountsChanged(deps.pubsub, run.orgId, held.heldOn);
+            });
           }
         }
         // Anything but "no room" means the computer took the turn: that wait for room is over.
@@ -6740,6 +6750,7 @@ async function executeRunInner(
               choices: outcome.choices,
               requestedForUserId: outcome.requestedForUserId,
               why: outcome.why,
+              ...(outcome.kind ? { kind: outcome.kind } : {}),
             });
           } else if (!outcome.output.isError && waitOf(outcome.output.data)) {
             const wait = waitOf(outcome.output.data) as { id: string };
@@ -8107,9 +8118,6 @@ function heardSaidNow(t: Transcript, from: number, at?: number) {
   const fresh = (t.saidNow ?? []).slice(from);
   if (fresh.length === 0) return;
   if (at !== undefined) for (const said of fresh) said.at = at;
-  // Its first words in a channel's main timeline, as its own first message would be: the next go under them.
-  const main = fresh.find((said) => said.main);
-  if (main && !t.turnLine) t.turnLine = main.messageId;
   t.lastPosted = fresh.at(-1)?.text.trim();
   t.answerOwed = true;
 }
@@ -8352,10 +8360,10 @@ const FEEDBACK_SEND = "feedbackSend";
 
 /**
  * Moves pending memory updates, artifacts, a proposed mission's link, a suggested code session, the
- * agents it consulted, where it browsed and what it did on its desktop onto the
+ * agents it consulted, where it browsed and what it did on its desktop and on phones onto the
  * message being posted (the "memory updated", file preview, mission link, code session,
- * "message from @agent", browser and desktop cards), a report it offered about the app (its row under the reply), and
- * that a file it opened reached it as text only.
+ * "message from @agent", browser and desktop cards, the phone lines), a report it offered about the app (its row under
+ * the reply), and that a file it opened reached it as text only.
  */
 function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const updates = t.memoryUpdates ?? [];
@@ -8365,6 +8373,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const consulted = t.consulted ?? [];
   const browser = t.browser ?? [];
   const desktop = t.desktop ?? [];
+  const phone = t.phone ?? [];
   const tasks = t.tasks ?? [];
   const offer = t.feedbackOffer;
   const textOnly = t.filesTextOnly === true;
@@ -8380,6 +8389,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
     consulted.length === 0 &&
     browser.length === 0 &&
     desktop.length === 0 &&
+    phone.length === 0 &&
     tasks.length === 0
   )
     return undefined;
@@ -8390,6 +8400,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   t.consulted = [];
   t.browser = [];
   t.desktop = [];
+  t.phone = [];
   t.tasks = [];
   t.feedbackOffer = undefined;
   t.filesTextOnly = undefined;
@@ -8405,6 +8416,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   if (consulted.length > 0) meta.consulted = consulted;
   if (browser.length > 0) meta.browser = { steps: browser };
   if (desktop.length > 0) meta.desktop = { steps: desktop };
+  if (phone.length > 0) meta.phone = { steps: phone };
   if (tasks.length > 0) meta.tasks = tasks;
   if (offer) {
     meta.feedbackOffer = offer.view;

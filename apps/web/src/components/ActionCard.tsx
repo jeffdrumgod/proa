@@ -53,13 +53,14 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { holdersOf } from "@agenteschat/client/lib/roles";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { SKILL_UPDATE_TOAST } from "@agenteschat/client/lib/skills";
-import { Button, EventPillAction, Icon } from "@agenteschat/ui";
+import { Button, Disclosure, EventPillAction, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectedById } from "@/components/AccessLevels";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -76,6 +77,7 @@ import { ApprovalsCardView } from "@/components/RightHandApprovalsCard";
 import {
   MemberChangesCardView,
   OpenPageCardView,
+  RuleChoiceCardView,
   SettingsProposalCardView,
   WorkspaceActionCardView,
 } from "@/components/RightHandCards";
@@ -111,12 +113,14 @@ export function ActionCard({ message }: { message: Message }) {
   const dir = useDirectory(org.id);
   const status = useAiStatus(org.id);
   const connect = useConnectAi();
+  const brainOf = useAgentBrainOpener();
   const card = actionCardOf(message.meta);
   if (!card) return null;
   if (card.kind === "agent_proposal")
     return <AgentProposalCardView messageId={message.id} proposerId={message.author.id} card={card} />;
   if (card.kind === "team_proposal") return <TeamPlanCardView message={message} card={card} />;
-  if (card.kind === "settings_proposal") return <SettingsProposalCardView message={message} card={card} />;
+  if (card.kind === "settings_proposal") return <SettingsProposalCardView card={card} />;
+  if (card.kind === "rule_choice") return <RuleChoiceCardView message={message} card={card} />;
   if (card.kind === "approvals") return <ApprovalsCardView message={message} card={card} />;
   if (card.kind === "member_changes") return <MemberChangesCardView message={message} card={card} />;
   if (card.kind === "open_page") return <OpenPageCardView card={card} />;
@@ -157,7 +161,12 @@ export function ActionCard({ message }: { message: Message }) {
       </RequestDone>
     );
   }
-  // The dialog says what each person may connect: Connect is everyone's.
+  // One agent the person may change: its own "Who thinks", on the step asked. A key named for no agent is the
+  // workspace's: "Add account" on its key, as in Settings. Several agents (or any of the person's): Connect, which gives
+  // each one an AI and says what each person may do.
+  const one = card.agentIds.length === 1 ? card.agentIds[0] : undefined;
+  const toBrain = brainOf(one, brainLinkFor(card.what, card.provider));
+  const orgKey = card.agentIds.length === 0 && card.what === "api_key" && can(org, "manage_credentials");
   return (
     <RequestOpen
       morphKey={`act:${message.id}`}
@@ -168,13 +177,19 @@ export function ActionCard({ message }: { message: Message }) {
         connect ? (
           <EventPillAction
             primary
-            onClick={() =>
-              connect.open({
-                intent: card.what,
-                provider: card.provider,
-                agentIds: card.agentIds,
-                agentId: card.agentIds[0],
-              })
+            onClick={
+              toBrain ??
+              (() =>
+                connect.open(
+                  orgKey
+                    ? { account: true, start: "key", ...(card.provider ? { provider: card.provider } : {}) }
+                    : {
+                        intent: card.what,
+                        provider: card.provider,
+                        agentIds: card.agentIds,
+                        agentId: card.agentIds[0],
+                      },
+                ))
             }
           >
             {t("actionCard.connect")}
@@ -868,10 +883,9 @@ function ProposalLines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDr
                 <span className="waitcard__needs"> · {t("actionCard.agentProposal.routineNotMade")}</span>
               )}
               {l.kind === "routine" && draft.routine && (
-                <details className="waitcard__prompt">
-                  <summary className="small muted">{t("routines.form.what")}</summary>
+                <Disclosure summary={t("routines.form.what")} className="waitcard__prompt">
                   <p className="small">{draft.routine.prompt}</p>
-                </details>
+                </Disclosure>
               )}
             </span>
           </li>

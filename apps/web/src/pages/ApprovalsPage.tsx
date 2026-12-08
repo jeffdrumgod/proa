@@ -9,6 +9,7 @@ import {
   useDecideApproval,
   useDecideApprovals,
   usePostMessage,
+  useRoutineZone,
   useRun,
   useRunApprovalNow,
 } from "@agenteschat/client";
@@ -22,7 +23,7 @@ import {
   type LinePlace,
   PHASE_STATUS,
 } from "@agenteschat/client/lib/approval-card";
-import { aheadPhase, approveAlwaysOffered } from "@agenteschat/client/lib/approval-kind";
+import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
 import { approvalWords } from "@agenteschat/client/lib/approval-origin";
 import {
   type ApprovalEffect,
@@ -43,6 +44,7 @@ import { fromServer, itemName } from "@agenteschat/client/lib/connected";
 import { daysBetween, formatTime, nextLabel, relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { connectorName } from "@agenteschat/client/lib/scopes";
+import { sentText } from "@agenteschat/client/lib/text";
 import { formatDuration, type ToolItem, toolItemsSaved, toolPhrase, workFromSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
@@ -83,7 +85,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
   AheadLine,
-  ApproveAlways,
+  ApprovalMore,
   approvalAction,
   approvalReadsOnly,
   approvalRisk,
@@ -92,7 +94,6 @@ import {
   CancelAhead,
   decisionLabel,
 } from "@/components/ApprovalItem";
-import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { DetailsLink } from "@/components/details-link";
 import { EmailLetter } from "@/components/EmailLetter";
@@ -266,25 +267,26 @@ export function ExactAction({
   // An email shows as the email itself (folded in lists, whole in the details).
   if (approval.email) return <EmailLetter email={approval.email} full={!max} />;
   const full = max === undefined;
-  const omitted = without
-    ? approvalValues({ ...approval, params: { [without]: approval.params?.[without] } }, { long: true })[0]?.[0]
-    : undefined;
-  const values = approvalValues(approval, full ? { long: true } : { max }).filter(([label]) => label !== omitted);
+  const params = Object.fromEntries(Object.entries(approval.params ?? {}).filter(([key]) => key !== without));
+  const values = approvalValues({ ...approval, params }, full ? { long: true } : { max });
   return (
     <div className="ap-exact">
       {!bare && (
         <div className="ap-exact__via">
           <ConnectorLine approval={approval} />
+          <code className="ac-inlinecode">{approval.tool}</code>
           {approvalReadsOnly(approval) && <Chip icon="eye">{t("approvals.readsOnly")}</Chip>}
         </div>
       )}
       {values.length > 0 &&
         (full ? (
           <dl className="ap-exact__rows">
-            {values.map(([label, value]) => (
-              <div key={label} data-long={value.length > LONG_VALUE || undefined}>
+            {values.map(([label, value], i) => (
+              // Two values may share a label ("to", "To"). As sent, never formatted: a link's words may name another.
+              // biome-ignore lint/suspicious/noArrayIndexKey: a request's values never change
+              <div key={i} data-long={value.length > LONG_VALUE || value.includes("\n") || undefined}>
                 <dt>{label}</dt>
-                <dd>{inlineWords(value)}</dd>
+                <dd>{value || t("agentPage.empty")}</dd>
               </div>
             ))}
           </dl>
@@ -298,10 +300,9 @@ export function ExactAction({
           </div>
         ))}
       {full && (
-        <details className="ap-exact__tech">
-          <summary>{t("approvals.technical")}</summary>
-          <pre>{`${approval.tool}\n${JSON.stringify(approval.params ?? {}, null, 2)}`}</pre>
-        </details>
+        <Disclosure summary={t("approvals.technical")} className="ap-exact__tech">
+          <pre>{sentText(`${approval.tool}\n${JSON.stringify(approval.params ?? {}, null, 2)}`)}</pre>
+        </Disclosure>
       )}
     </div>
   );
@@ -781,7 +782,6 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   const textBox = useRef<HTMLDivElement>(null);
   const reveal = useReveal(textBox, unfold);
   const [steps, setSteps] = useState(false);
-  const [tech, setTech] = useState(false);
   const { effect } = approvalEffects(a);
   const target = approvalTarget(a);
   const text = approvalText(a);
@@ -963,9 +963,9 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
               </button>
             )}
           </div>
-        ) : (
-          <ExactAction approval={a} bare />
-        )}
+        ) : null}
+        {/* Every other value it runs with, under the text it writes. */}
+        {!a.email && <ExactAction approval={a} bare without={text?.key} />}
         {pr && (
           <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
             {t("approvals.panel.openPr")}
@@ -999,21 +999,11 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
             color={colorOf(agent)}
           />
         )}
-        {tech && text && (
-          <pre className="ap-code ap-review__tech">
-            <code>{`${a.tool}\n${JSON.stringify(a.params ?? {}, null, 2)}`}</code>
-          </pre>
-        )}
-        {(channel || text || lines.length + afterLines.length > 0) && (
+        {(channel || lines.length + afterLines.length > 0) && (
           <p className="ap-review__foot">
             {lines.length + afterLines.length > 0 && (
               <button type="button" className="ap-link" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
                 {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
-              </button>
-            )}
-            {text && (
-              <button type="button" className="ap-link" aria-expanded={tech} onClick={() => setTech((o) => !o)}>
-                {t("approvals.technical")}
               </button>
             )}
             {channel && (
@@ -1055,6 +1045,7 @@ function DecisionBar({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const zone = useRoutineZone(org.id, a.routineId);
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(a.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
@@ -1096,14 +1087,13 @@ function DecisionBar({
     approvalRisk(a) === "high"
       ? t("approvals.holdNote")
       : a.runAt
-        ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt) })
+        ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
         : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
   return (
     <div className={cx("ap-bar ap-bar--acts ac-tailrow", floating && "ap-bar--float")}>
-      <WhenAsksLink approval={a} agent={agent} className="ap-bar__when" />
       <div className="ap-bar__acts ac-tail">
         <Locked when={deciding}>
-          {approveAlwaysOffered(a) && <ApproveAlways approval={a} agent={agent} also={also} />}
+          <ApprovalMore approval={a} agent={agent} also={also} />
           <Button size="sm" onClick={onRefuse}>
             {t("approval.refuse")}
             <Kbd>R</Kbd>
@@ -1274,6 +1264,7 @@ function ApprovalDetails({
 function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
+  const zone = useRoutineZone(org.id, a.routineId);
   const dir = useDirectory(org.id);
   const [returned, setReturned] = useState(false);
   const name = agent?.name ?? t("channel.unknownAgent");
@@ -1315,7 +1306,7 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
                 : p === "scheduled"
                   ? [
                       "calendar",
-                      a.runAt ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, a.runAt) }) : "",
+                      a.runAt ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, a.runAt, zone) }) : "",
                       approvedBy,
                     ]
                   : p === "expired"

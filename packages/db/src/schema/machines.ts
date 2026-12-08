@@ -53,6 +53,16 @@ export interface MachineAccountSignOut {
 }
 
 /**
+ * The provider put the account on hold or restricted it (Claude Code: "Your account is on hold and can't use Claude
+ * Code… appeal"), as `machine_accounts.provider_hold` keeps it: since when, and the provider's appeal link when its
+ * CLI printed one.
+ */
+export interface MachineAccountHold {
+  at: string;
+  appealUrl?: string;
+}
+
+/**
  * What `hello` says about the coding CLIs on the machine (ADR 0025, protocol 7), its browser (protocol 12),
  * its desktops and its terminal (protocol 18), and the agents' use of their desktops (protocol 21).
  */
@@ -603,6 +613,11 @@ export const machineAccounts = pgTable(
     statusUnknown: boolean().notNull().default(false),
     /** Why and when the computer marked it signed out (`AccountSignOut`); null while signed in or not said. */
     signedOut: jsonb().$type<MachineAccountSignOut>(),
+    /**
+     * On hold by its provider since a turn was refused so (`MachineAccountHold`): no turn goes to it until a turn on
+     * it answers again or someone tries it again. Null: not held.
+     */
+    providerHold: jsonb().$type<MachineAccountHold>(),
     /** The Claude organization it signed in to, as the CLI reports it (no secret). */
     providerOrgId: text(),
     /** Why its last turn failed (a `ProviderFailureCause`), and when; and when a turn last succeeded. */
@@ -890,8 +905,9 @@ export const machineConnectLinks = pgTable(
 );
 
 /**
- * An agent asked to use a device its requester isn't allowed on (bring your own devices). The device's owner
- * answers: `once` (that run, until `expires_at`), `always` (the requester joins its rule) or `denied`.
+ * An agent asked to use a device its requester isn't allowed on (bring your own devices). The device's owner answers:
+ * `once` (the requester, until `expires_at`; asked in a code session, that session while it is open: ADR 0215 §18),
+ * `always` (the requester joins its rule) or `denied`.
  */
 export const deviceAccessRequests = pgTable(
   "device_access_requests",
@@ -910,14 +926,28 @@ export const deviceAccessRequests = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     agentId: uuid(),
     runId: uuid(),
+    /**
+     * Asked in a code session (ADR 0215 §18): its yes then holds for that session while it is open, whoever in it
+     * asked, for its agent to use the device there and its people to watch it. The row counts nowhere else (an
+     * `always` still makes the requester join the device's rule). A plain uuid, like `agent_id` and `run_id`, because
+     * schema/code.ts imports this file.
+     */
+    codeSessionId: uuid(),
     /** What the agent wants to do there, in its words. */
     reason: text().notNull().default(""),
-    /** `pending`, `once`, `always`, `denied` or `expired`. */
+    /**
+     * `pending`, `once`, `always`, `denied` or `expired`. A `once` with `code_session_id` holds for that session while
+     * it is open, whatever its `expires_at` (ADR 0215 §18).
+     */
     status: text().notNull().default("pending"),
     decidedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp({ withTimezone: true }),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.requesterUserId, t.status), index().on(t.orgId, t.machineId)],
+  (t) => [
+    index().on(t.orgId, t.requesterUserId, t.status),
+    index().on(t.orgId, t.machineId),
+    index().on(t.orgId, t.codeSessionId),
+  ],
 );

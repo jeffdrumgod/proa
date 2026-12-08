@@ -118,7 +118,8 @@ import { useReadableSide } from "@/ui/pane";
 import { rippleOf } from "@/ui/ripple";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { openAgentAi } from "../ai/AgentAiScreen";
-import { openConnectAi } from "../ai/NoAiCard";
+import { BRAIN_LIST, opensAgentBrain } from "../ai/brain-flow";
+import { openAgentBrain, openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { SignedOutRows } from "../ai/SignedOutRows";
 import { AgentPlanOwnerOnly } from "../chat/PlanOwnerOnly";
@@ -181,6 +182,7 @@ import {
 import { MergeReposSection } from "./MergeReposSection";
 import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
+import { PerformanceSection } from "./PerformanceSection";
 import { useMemoryOriginText } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
@@ -573,7 +575,13 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               label={t("noAi.agent", agentGrammar(agent?.name ?? ""))}
               labelLines={3}
               chevron
-              onPress={() => openConnectAi({ agentId: id, plan: agentPlan(agent) ?? undefined })}
+              // Its own "Thinks with" for who may change its AI (its accounts, "Add account" at their foot), as the
+              // web's "No AI"; anyone else Connect, which says who connects it.
+              onPress={() =>
+                opensAgentBrain(agent, meId, dir.memberById)
+                  ? openAgentBrain(id, BRAIN_LIST)
+                  : openConnectAi({ agentId: id, plan: agentPlan(agent) ?? undefined })
+              }
             />
           </GroupedList>
         </View>
@@ -688,6 +696,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         // What didn't load is never "Nothing yet": what happened, and the way to ask again.
         <LoadFailed onRetry={() => void forYou.refetch()} />
       ) : null}
+      <PerformanceSection orgId={orgId} agentId={id} enabled={decides} />
     </TabPage>
   );
 
@@ -755,7 +764,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   label={u.label.text}
                   {...(u.personal
                     ? {
-                        sub: t("vault.tab.personal"),
+                        status: t("vault.tab.personal"),
                         hint: {
                           name: t("common.about", { label: u.label.text }),
                           text: t("connectors.personal.worksWhenAsked"),
@@ -811,7 +820,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 key={`mail:${m.id}`}
                 icon="mail"
                 label={m.address}
-                {...(m.sub ? { sub: m.sub, subLines: 2 } : {})}
+                {...(m.sub ? { status: m.sub, subLines: 2 } : {})}
                 {...(m.hint ? { hint: m.hint } : {})}
                 value={m.level}
                 // The value changes in its row, through the app's picker: its mark, not a chevron to a screen.
@@ -833,7 +842,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   name: t("common.about", { label: t("agentPage.toolServers.title", { machine: ownMcpMachine }) }),
                   text: t("access.ownMcp.note"),
                 }}
-                sub={ownMcpSummary(t, ownMcp)}
+                status={ownMcpSummary(t, ownMcp)}
                 subLines={2}
                 chevron
                 onPress={() => openAgentTools(id)}

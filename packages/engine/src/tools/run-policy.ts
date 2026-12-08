@@ -171,6 +171,8 @@ const HERE = new Set([
   "send_gif",
   "send_sticker",
   "ask_user",
+  // A location request (ADR 0277): a card here only the person behind the run answers.
+  "ask_location",
   "show_block",
   "start_poll",
   "ask_choices",
@@ -181,6 +183,8 @@ const HERE = new Set([
   "share_artifact",
   // A picture from the web on the reply, here (ADR 0217).
   "show_image",
+  // A link to a page of ours on the reply, for who reads it on an outside chat (ADR 0187 §12).
+  "send_view_link",
   "propose_mission",
   "browser_ask_person",
   "desktop_ask_person",
@@ -208,6 +212,9 @@ const READS = new Set([
   "list_reminders",
   "find_agent",
   "read_agent",
+  "why_no_answer",
+  "explain_agent",
+  "explain_routine",
   "get_my_usage",
   "computer_status",
   "read_file",
@@ -417,6 +424,7 @@ export const REFUSALS = {
 /** Tools that speak here whose refusal in a routine says what it does instead, by name; any other: `routineHere`. */
 const ROUTINE_HERE_REFUSAL: Readonly<Record<string, string>> = {
   ask_user: REFUSALS.routineAskUser,
+  ask_location: REFUSALS.routineAskUser,
   react: REFUSALS.routineReact,
   say_now: REFUSALS.routineSayNow,
   send_gif: REFUSALS.routineMedia,

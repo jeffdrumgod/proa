@@ -31,6 +31,8 @@ mod notch;
 mod prepare;
 mod problem_report;
 mod runners;
+#[cfg(target_os = "windows")]
+mod seen;
 mod servers;
 mod tailscale;
 mod tray;

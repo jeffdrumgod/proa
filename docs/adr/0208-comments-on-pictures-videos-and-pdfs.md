@@ -155,3 +155,73 @@ conversation, goes back to the viewer on that page rather than opening a second 
 touch held on a picture or a PDF's page marks the point and pushes the conversation about it, the person's pin left on
 the spot while the comment is unsent; a video's frame stays the system player's, and a video that has played opens its
 conversation about the moment it is at. A video's frame no longer shows the pins made near its moment.
+
+## Addendum (2026-12-05): the phone's videos play in our own player
+
+The phone's viewer showed a video letterboxed between its bars, in the system's player with the platform's controls,
+and a video in a message only opened the viewer. The phone now plays a video the way the web's player does
+(`VideoPlayer` in `@agenteschat/ui`), in a message and in the viewer alike (`features/files/VideoPlayer.tsx`, its
+controls in `VideoBar.tsx`, the rules tested in `video-controls.ts`):
+
+- **Our controls, one look.** Play (pause while it plays, play again once it ended), the timeline, the clock, and the
+  sound where the bar has room, on the same glass as the conversation line. There is no speed control: a message's
+  video is short, and a fourth control leaves too little timeline to aim at on a tile. The timeline follows the
+  finger on the UI thread and seeks once, when the finger lifts. Its position comes from the player's reports, four a
+  second, and glides between them. With a screen reader the timeline is adjustable (5 s a step), the controls never
+  hide and each change of phase is said. Never the system's controls, its full screen or a Now Playing entry.
+- **Shown on a tap, hidden while it plays.** About 3 s after the last touch on a playing video, the controls rest out
+  of sight. A tap brings them back and the next one pauses. Paused or ended, they stay. In the viewer, the video fills
+  the screen (contain, never cropped) under the bars. Its controls sit just over the bottom bar, and the bars, their
+  shades and the controls come and go together. A touch on any bar starts the rest over. Picture pages still toggle
+  the bars on a tap.
+- **In place in a message.** A tap on the tile plays it there. Its corner opens the viewer, handing over the moment
+  it is at, and the viewer gives its own moment back as it closes, paused. The opening still grows from the tile into
+  the screen, and the closing still lands back in the tile.
+- **One live player.** A player is mounted only to play: a tile's after a tap, the viewer's only on the page in sight.
+  Taking the seat makes the one before give way: a tile lets its player go and keeps its moment, the viewer pauses. A
+  voice message starting does the same. A tile's player also goes when its row leaves the list, its screen loses
+  focus, the app goes to the background, or its end is left for 10 s.
+- **The moment of a comment** is unchanged: a played video's line opens its conversation about the moment it is at,
+  and a comment's line opens the video there.
+
+## Addendum (2026-12-05): a file opened from the viewer's comments stays over the viewer
+
+On the web, a live file a comment points to (a document an agent wrote while answering about a video) opened as its
+page: the address changed under the viewer, which stayed open on top, and closing it left the reader on the document's
+page, away from the conversation and the video.
+
+- **Over the viewer.** The viewer is where its comments open files (`FilePanelContext`). It opens one as the side panel
+  that floats over everything else, inside the viewer's dialog, so it keeps the dialog's focus and clicks and its scrim
+  dims only the viewer. The address stays. Esc or × closes the file and shows the video again; Esc inside the editor
+  or the file's own conversation stays theirs. Expanding still opens the file's page.
+- **The viewer follows the page.** A link inside it that leaves the page (a channel, a person) closes the viewer, so it
+  never stays open over a page it isn't about.
+- **Its header's mark.** The file's kind shows in the agents' pixel tile with a white icon (`KindMark` in
+  `@agenteschat/ui`), one colour a kind (video violet, picture rose, document sky, table green, slides amber, canvas
+  indigo, page and code teal, the rest graphite), instead of a grey square.
+
+## Addendum (2026-12-08): the viewer's header, and the comments open with the file
+
+On the web the viewer's header held a row of labelled buttons (Download, Share, Copy text, Upload a new version, Edit,
+Comments N, ⋯) that crowded the file's name, and a picture with no comments opened alone, so the way to comment was a
+button among many.
+
+- **The name is the menu.** The file's name opens the file's menu, as a channel's name opens the channel's: Share,
+  Copy link, where it was posted, then what the view adds (Copy text, Upload a new version, Edit), See versions and
+  Move to trash. The name keeps its accessible name (it names the dialog too) and shows whole on hover. Under it: who
+  sent it, where (a link to that conversation), when, the version when there is more than one, and the size. On the
+  header's right only what is used while looking: Comments (its icon and count, "Comments" its name) and Download.
+- **Versions on request.** See versions opens them as the right column, in the comments' place while they show, with
+  their own ×.
+- **The comments open with the file.** On a wide window a picture, a video or a PDF opens with its comments beside it,
+  even before the first one. Where they would cover the file (a narrow window), only a file that already has comments
+  opens with them, as before. Either way it is settled when the file is read, and after that it is the person's.
+- **Before the first comment** the column shows who can be called: the file's agent first, then the agents the person
+  may ask (at most four faces with their names), a line naming them ("Comment on the image or call Ada, Atlas or
+  another agent with @ to review it") and a start field drawn as the composer. Nothing is created until it is pressed:
+  the press makes the file's conversation (§1) and puts the cursor in its real composer, in the same place.
+- **The place in a set.** "2 of 4" sits under the file, between the arrows; on a phone-sized sheet it leads the line
+  under the name.
+- **Other files.** A sound gets the sound mark and a larger player in the middle. A file with nothing to draw (an
+  archive, one too big to preview) gets a card with its kind's mark, its name, type and size, why there is no preview,
+  and Download. Comments on code, tables, pages, sounds and archives are still to come.

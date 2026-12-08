@@ -545,7 +545,10 @@ describe("agent page: inline editing and the save bar", () => {
     const card = box.closest("section") as HTMLElement;
     expect(card.getAttribute("data-changed")).toBe("true");
     expect(card.textContent).toContain("Alterado");
-    await click(within(card).getByRole("button", { name: "Ver o que mudou" }));
+    const see = within(card).getByRole("button", { name: "Ver o que mudou" });
+    // On the count's line right under the box, above where the save bar floats.
+    expect(see.closest(".newag__ta-meta")).not.toBeNull();
+    await click(see);
     expect(within(card).getByRole("group", { name: "O que mudou nas instruções" }).textContent).toContain(
       "Abre PRs pequenos.",
     );
@@ -1022,6 +1025,16 @@ describe("agent page: activity", () => {
     ...over,
   });
 
+  test("Desempenho: the last 7 days against its usual, the measure far off it in words", async () => {
+    await go("?tab=activity", seedState());
+    const card = await screen().findByRole("region", { name: "Desempenho" });
+    expect(card.textContent).toContain("23 execuções concluídas nos últimos 7 dias");
+    const off = within(card).getByText("Pedidos para refazer").closest("li");
+    expect(off?.textContent).toContain("O normal é 1 por semana. Muito fora do normal");
+    expect(off?.querySelector(".agp-li__tail")?.getAttribute("data-tone")).toBe("warn");
+    expect(within(card).getByText("Tempo de uma execução típica").closest("li")?.textContent).toContain("2 min");
+  });
+
   test("what started a run reads as words: no list or bold marks", async () => {
     const state = seedState();
     state.runs.push(extra({ id: "run-md", what: "- **Verificado:** o login\n- **Mudou:** nada" }));
@@ -1168,7 +1181,11 @@ describe("agent page rules", () => {
     expect(runMatches(run, "failed", "", { where: "#eng", routine: false })).toBe(true);
     expect(runMatches(run, "routines", "", { where: "#eng", routine: false })).toBe(false);
     expect(runMatches(run, "all", "eng", { where: "#eng", routine: false })).toBe(true);
-    expect(lineChanges("a\nb", "a\nc\nb")).toEqual({ added: 1, removed: 0 });
+    expect(lineChanges("a\nb", "a\nc\nb")).toEqual({ changed: 0, added: 1, removed: 0 });
+    // An edited line is one changed line, not one added and one removed.
+    expect(lineChanges("Be brief.", "Be brief and kind.")).toEqual({ changed: 1, added: 0, removed: 0 });
+    expect(lineChanges("a\nb", "x\ny\nz")).toEqual({ changed: 2, added: 1, removed: 0 });
+    expect(lineChanges("a\nb\nc", "x")).toEqual({ changed: 1, added: 0, removed: 2 });
     expect(agentSearch({ tab: "memory", sec: "nope" })).toEqual({ tab: "memory", sec: undefined });
     // The old "Modelo e chave" anchor lands on "Quem pensa".
     expect(agentSearch({ tab: "settings", sec: "model" })).toEqual({ tab: "settings", sec: "brain" });

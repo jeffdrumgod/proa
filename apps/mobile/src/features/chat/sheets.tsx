@@ -31,6 +31,7 @@ import { textOrMedia } from "@agenteschat/client/lib/media";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
 import { sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
+import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { conversationWallpaperOf } from "@agenteschat/client/lib/wallpaper";
 import { chartBlocksOf } from "@agenteschat/ui/widgets/spec";
@@ -59,6 +60,7 @@ import { router } from "@/ui/navigation";
 import type { MenuSymbol } from "@/ui/SystemMenu";
 import { sectorHref } from "../channel-sectors/logic";
 import { useMovesChannel } from "../channel-sectors/menus";
+import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
@@ -88,7 +90,7 @@ export interface MessageActionsContext {
   onRemind: (m: Message) => void;
   /** "Responder": the next message answers this one, in the conversation (a quote). Absent where nothing can be written. */
   onReply?: ((m: Message) => void) | undefined;
-  /** "Selecionar texto": its words open to pick a passage and quote it ("Citar"). Absent where nothing can be written. */
+  /** "Select text": its words open in place, to copy or quote a passage. Absent where nothing can be written. */
   onSelectText?: ((m: Message) => void) | undefined;
 }
 
@@ -117,9 +119,10 @@ export interface MessageActionHands {
  * A message's actions, one list for the system's menu (iOS, on hold) and the app's sheet (Android): the quick
  * reactions, then the actions in groups, as the hand expects them: answer (here, in a thread), keep (copy, pin,
  * resolve a comment on a file, remind, a mission), and the rest (its link, a chart to a dashboard, the agent who wrote
- * it). `close` runs before an action that opens something else (the sheet closes; the system's menu closes itself).
+ * it). `close` runs before an action that opens something else (the sheet closes; the system's menu closes itself),
+ * and runs its `then` once what was open is gone.
  */
-export function useMessageActions(context: MessageActionsContext, close: () => void) {
+export function useMessageActions(context: MessageActionsContext, close: (then?: () => void) => void) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const meId = useRowMeId();
@@ -136,7 +139,11 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
  * `useMessageActions` without its hooks, for the system's menu, which builds its actions only once a finger is on the
  * row (`MessageMenuFor`). A reaction reads the message's reactions as they are when it is picked.
  */
-export function messageActionsOf(context: MessageActionsContext, close: () => void, hands: MessageActionHands) {
+export function messageActionsOf(
+  context: MessageActionsContext,
+  close: (then?: () => void) => void,
+  hands: MessageActionHands,
+) {
   const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onSelectText } = context;
   const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
   const pinned = Boolean(m.pinned);
@@ -244,8 +251,8 @@ export function messageActionsOf(context: MessageActionsContext, close: () => vo
             icon: "quote" as const,
             symbol: "text.quote" as const,
             label: t("channel.selectText"),
-            // Its sheet takes this one's place (no close in between).
-            onPress: () => onSelectText(m),
+            // Its words open in place once the sheet is gone (the system's menu: once it closed, `MessageMenuFor`).
+            onPress: () => close(() => onSelectText(m)),
           },
         ]
       : []),
@@ -531,15 +538,17 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const toast = useToast();
   const sheet = useSheet();
   const qc = useQueryClient();
+  const api = useApi();
   const mutate = useThreadMutation(orgId);
   const follow = useFollowThread(orgId);
-  // The sheet keeps the thread it opened with: "Follow" reads the live view.
   const live = useThreadInfo(orgId, of?.thread.id ?? null);
   const control = useMissionControl(orgId);
   const close = useCloseMission(orgId);
   if (!of) return [[], []];
-  const { thread, mission, onMission, onPins } = of;
-  const following = Boolean(live.data?.following ?? thread.following);
+  const { mission, onMission, onPins } = of;
+  // Its state and work as they are now: closed or stopped elsewhere (the Threads list, the task manager) shows here.
+  const thread = live.data ?? of.thread;
+  const following = Boolean(thread.following);
   const setFollowing = (next: boolean) => {
     const key = keys.threadInfo(orgId, thread.id);
     const put = (value: boolean) =>
@@ -558,7 +567,7 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
   const g = genderOf(name);
   const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
-  const act = (action: "close" | "reopen" | "archive") =>
+  const run = (action: "close" | "reopen" | "archive") =>
     mutate.mutate(
       { type: "action", thread, action },
       {
@@ -574,6 +583,13 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
         onError: fail,
       },
     );
+  // Work still on in it asks first, as the web and the Threads list do: stop it and close, or let it finish.
+  const act = (action: "close" | "reopen" | "archive") =>
+    action === "reopen"
+      ? run(action)
+      : askThreadWork(t, [thread], action, (stop) =>
+          stop ? void stopThreadWork(api, orgId, [thread]).then(() => run(action)) : run(action),
+        );
   const open =
     mission &&
     (mission.status === "active" ||
@@ -873,8 +889,10 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             key: "threads",
             icon: "reply" as const,
             sf: "text.bubble" as const,
-            label: t("channel.replyInThreads"),
-            checked: replyInThreads,
+            // Where agents reply, said whichever it is: a check alone said nothing of the other side.
+            label: t("channel.agentsReply"),
+            hint: t(replyInThreads ? "channel.replyWhere.thread" : "channel.replyWhere.channel"),
+            sub: t(replyInThreads ? "channel.replyWhere.thread" : "channel.replyWhere.channel"),
             disabled: setThreads.isPending,
             onPress: () => setThreads.mutate(!replyInThreads),
           },

@@ -43,8 +43,8 @@ import {
   GroupHeading,
   Icon,
   type IconName,
-  Menu,
   MenuItem,
+  MoreMenu,
   PageHeader,
   PixelSpinner,
   PixelStop,
@@ -581,19 +581,15 @@ export function TaskManagerPage({
         </section>
       )}
 
-      {view.data && (
+      {/* A fold only for what ended: an empty one would open on nothing. */}
+      {endedRows.length > 0 && (
         <section className="tm-ended" aria-label={t("taskManager.ended.title")}>
           <button type="button" className="tm-more" aria-expanded={endedOpen} onClick={() => setEndedOpen((o) => !o)}>
             <Icon name="chevronRight" size={16} className="tm-more__chevron" />
             {t("taskManager.ended.title")}
             <CountChip size="sm">{endedRows.length}</CountChip>
           </button>
-          {endedOpen &&
-            (endedRows.length > 0 ? (
-              <ul className="tm-list tm-list--ended ac-card">{endedRows.map((r) => r.node)}</ul>
-            ) : (
-              <p className="tm-none">{t("taskManager.ended.none")}</p>
-            ))}
+          {endedOpen && <ul className="tm-list tm-list--ended ac-card">{endedRows.map((r) => r.node)}</ul>}
         </section>
       )}
 
@@ -878,14 +874,13 @@ function RowMenu({ label, stop, children }: { label: string; stop?: RowStop | nu
   const after = useRef<(() => void) | null>(null);
   const more = t("taskManager.actions.more");
   const menu = (
-    <Menu
-      align="end"
-      label={label}
+    <MoreMenu
+      label={`${more}: ${label}`}
+      title={more}
       onClosed={() => {
         after.current?.();
         after.current = null;
       }}
-      trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={`${more}: ${label}`} title={more} />}
     >
       {children}
       {stop && (
@@ -903,7 +898,7 @@ function RowMenu({ label, stop, children }: { label: string; stop?: RowStop | nu
           {stop.label}
         </MenuItem>
       )}
-    </Menu>
+    </MoreMenu>
   );
   return stop?.confirm ? stop.confirm(menu) : menu;
 }
@@ -1143,20 +1138,10 @@ function ReturnRow({
       </span>
       <span className="tm-cell tm-cell--time ac-num">{soon}</span>
       <span className="tm-cell tm-cell--act">
-        <Menu
-          align="end"
-          label={item.about}
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="more"
-              loading={canceling}
-              aria-label={`${t("taskManager.actions.more")}: ${item.about}`}
-              title={t("taskManager.actions.more")}
-            />
-          }
+        <MoreMenu
+          label={`${t("taskManager.actions.more")}: ${item.about}`}
+          title={t("taskManager.actions.more")}
+          loading={canceling}
         >
           <MenuItem icon="message" onSelect={onOpen}>
             {t("taskManager.actions.open")}
@@ -1166,7 +1151,7 @@ function ReturnRow({
               {t("followUps.cancel")}
             </MenuItem>
           )}
-        </Menu>
+        </MoreMenu>
       </span>
     </li>
   );
