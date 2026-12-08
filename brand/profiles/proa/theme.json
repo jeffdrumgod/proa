@@ -14,7 +14,7 @@
     "--muted": "#52606b",
     "--faint": "#5b6872",
     "--agent": "#14635c",
-    "--agent2": "#2a8a7f",
+    "--agent2": "#2f9a8e",
     "--agent-soft": "#dcf0e8",
     "--on-agent": "#ffffff",
     "--ok": "#176947",
@@ -52,7 +52,7 @@
   },
   "replaceHex": {
     "#0063d1": "#14635c",
-    "#3d8bff": "#2a8a7f",
+    "#3d8bff": "#2f9a8e",
     "#5aa8ff": "#a2e5ce",
     "#8cc3ff": "#c4f0e0",
     "#0a3f9c": "#0b3a3f",

@@ -16,7 +16,7 @@
 export function setSkyColors(pair) {
   // The Proa theme's light agent2/agent pair is the default workspace accent.
   // Keep the mascot mint for that palette; an explicitly customized accent still wins.
-  const defaultAccent = pair?.[0]?.toLowerCase() === "#2a8a7f" && pair?.[1]?.toLowerCase() === "#14635c";
+  const defaultAccent = pair?.[0]?.toLowerCase() === "#2f9a8e" && pair?.[1]?.toLowerCase() === "#14635c";
   AGENT_GRADIENTS.sky = !pair || defaultAccent ? DEFAULT_SKY : pair;
 }
 
