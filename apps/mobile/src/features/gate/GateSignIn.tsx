@@ -147,5 +147,5 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 8, minHeight: 48 },
   host: { flex: 1 },
   page: { flex: 1 },
-  cover: { alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
+  cover: { alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
 });
