@@ -39,7 +39,7 @@
   "overrides": {
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
-      "upstreamSha256": "c5a7623c10bc509568c2be31743ae2563111f578dbfc9051bd2cac0ac7225a6e"
+      "upstreamSha256": "f65c063664ec7fa6c53b0e0eb9228dfc12cda2299c89a8a5cd352240602628bb"
     },
     "apps/mobile/test/recorder.test.ts": {
       "file": "override/apps/mobile/test/recorder.override-test.ts",
@@ -71,11 +71,11 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "ff3e70720fd72a902524a1654c54ed87e04681bfca17d6fa230bf727e645addf"
+      "upstreamSha256": "51ca4d14d751443ede5014e74ce0afb42c7c956ccaabb2da177b8cd318558c36"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "c194395068bbdcd841b708499f7efdb0d1f4f33c2c85afe00972e165f6d20219"
+      "upstreamSha256": "8e69f4e937f1573455e043a67a6d68259f6d4ddb73ea522c1fb7ad040ed3b65c"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -95,7 +95,7 @@
     },
     "packages/ui/src/sky/math.ts": {
       "file": "override/packages/ui/src/sky/math.ts",
-      "upstreamSha256": "b925eeceb67484c005a5ed1050a331d1707b68bb864299889a51b26a9184393f"
+      "upstreamSha256": "d891d361758835f7011a910281e8c4940f2860348b504d67aa7aeaea16bbd1e8"
     },
     "apps/desktop/scripts/pixel-art.ts": {
       "file": "override/apps/desktop/scripts/pixel-art.ts",
@@ -111,7 +111,7 @@
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "44a694f888a0eee072cd27b99ea2b40aeb0edd201210804872bb43e22a87358d"
+      "upstreamSha256": "90f315463b120f0573c4b0da16716fa6c43d490115a9ac0609163d99e5012dca"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
@@ -127,11 +127,11 @@
     },
     "apps/web/src/components/AuthLayout.tsx": {
       "file": "override/apps/web/src/components/AuthLayout.tsx",
-      "upstreamSha256": "905614d2d3356cf029eefcb96af217b542bf0198c88742c6d5d289ab465cdbc8"
+      "upstreamSha256": "f9a794ffb3ca8dde42084fc7603de90cd096fe7e446b8eed246dc867908029a3"
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
-      "upstreamSha256": "660d0f969161125dcf9ad0f26409ef1923495bb0ac400a4c157cf61822d9a9fd"
+      "upstreamSha256": "dca97bf6253ac8e6d600fd3e0ac81023d792dfb0cf1c93d67f27ae525e37b965"
     },
     "docs/design/desktop/wall.ts": {
       "file": "override/docs/design/desktop/wall.ts",

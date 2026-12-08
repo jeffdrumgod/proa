@@ -15,6 +15,7 @@
  * element's CSS background shows.
  */
 import { onScreenNow } from "../device";
+import { rng } from "../person/engine.js";
 import { onSight } from "../sight";
 import { PAINT_ATTRS } from "../theme";
 import {
@@ -37,7 +38,7 @@ import {
   spriteTone,
 } from "./math";
 
-export { drawSprite, type SkyBlob, type SkyFrame, SPRITE } from "./math";
+export { drawSprite, SKY_FRAME_MS, type SkyBlob, type SkyFrame, SPRITE } from "./math";
 
 /** What a sky draws, read again on every frame (so it can change live). */
 export interface SkyOptions {
@@ -216,7 +217,11 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   let img: ImageData | null = null;
   let buf = new Uint32Array(0);
   let visible = true;
-  let t = Math.random() * 50;
+  // Still, the sky draws from its own seeded numbers: the same picture on every load, whatever else on the page drew
+  // from Math.random before it. Moving, it keeps Math.random.
+  const seeded = rng("sky");
+  const random = () => (reduced ? seeded() : Math.random());
+  let t = random() * 50;
   const flock: Sprite[] = [];
   // The first frame stands the agents about the sky; after it they rise from below (with reduced motion, all stand).
   let first = true;
@@ -232,24 +237,24 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
 
   /** A creature in its own habitat, clear of occupied boxes; no room means it waits outside the frame. */
   const spawn = (o: SkyOptions, avoid: CalmZone[] | null, clear: CalmZone[], pad: number, mx: number): Sprite => {
-    const kind = seaKind(Math.random());
-    const near = kind === "shark" || Math.random() < (o.near ?? 0.3);
+    const kind = seaKind(random());
+    const near = kind === "shark" || random() < (o.near ?? 0.3);
     const k = near ? 2 : 1;
-    const direction = Math.random() < 0.5 ? -1 : 1;
-    const ph = Math.random() * 6.28;
+    const direction = random() < 0.5 ? -1 : 1;
+    const ph = random() * 6.28;
     const top = o.ceil ? h * o.ceil : 0;
     const [lo, hi] = seaBand(kind, h, k, top);
-    const at = placeSprite(Math.random, w, Math.floor(hi), k, lo, avoid ?? clear, pad);
+    const at = placeSprite(random, w, Math.floor(hi), k, lo, avoid ?? clear, pad);
     return {
       x: at ? at[0] - Math.sin(ph) * 2 * k + mx * 10 * k : direction > 0 ? -9 * k : w,
       y: at ? at[1] : h + 12,
       k,
       kind,
       direction,
-      vy: near ? 7 : 3.5 + Math.random() * 2,
+      vy: near ? 7 : 3.5 + random() * 2,
       ph,
-      blink: Math.random() * 6,
-      ghost: !near && Math.random() < (o.faint ?? 0.5),
+      blink: random() * 6,
+      ghost: !near && random() < (o.faint ?? 0.5),
     };
   };
   const wanted = (o: SkyOptions) => {
@@ -431,7 +436,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
         skip,
       );
     }
-    o.after?.({ buf, w, h, t, tones });
+    o.after?.({ buf, w, h, t, tones, still: reduced });
     ctx?.putImageData(img, 0, 0);
   }
 
@@ -440,8 +445,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     wanted: () => visible && (!reduced || sky.dirty),
     step(dt) {
       if (!visible || !canvas.isConnected || canvas.offsetParent === null) return;
-      // Behind a full-screen menu (MenuOverlay) the app is blurred: hold still there.
-      if (document.documentElement.dataset.menuOverlay !== undefined && !canvas.closest(".ac-mo")) return;
+      // Behind a full-screen menu (MenuOverlay) the app is blurred: hold still there. Asked to draw again (a theme, a
+      // new size, `redrawSkies`), it still draws that once: else it keeps a frame from before the menu opened.
+      const covered = document.documentElement.dataset.menuOverlay !== undefined && !canvas.closest(".ac-mo");
+      if (covered && !sky.dirty) return;
       if (!img) resize();
       if (reduced && !sky.dirty) return;
       draw(reduced ? 0 : dt);
@@ -464,6 +471,9 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   if (typeof ResizeObserver !== "undefined") {
     const ro = new ResizeObserver(() => {
       resize();
+      // A new size has cleared the canvas, and this frame paints before the loop's next one: drawn here, never shown
+      // blank in between (a window resized, a screenshot of the full page).
+      if (sky.dirty) sky.step(0);
       wake();
     });
     ro.observe(host);
