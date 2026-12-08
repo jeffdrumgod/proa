@@ -1024,8 +1024,10 @@ pending.push(
 
 // ---------------------------------------------------------------------------------------------------------------
 // Theme: color tokens from the profile's theme file ({ "light": { "--bg": "#…" }, "dark": { … } }).
-// tokens.css has two copies kept equal by a test (packages/ui/test/design-source.test.ts), and the phone reads the
-// same values from packages/tokens/src/index.ts (packages/tokens/test/tokens.test.ts): all three change together.
+// packages/ui/src/styles/tokens.css is the one source; the phone reads the same values from
+// packages/tokens/src/generated.ts, written from it by `bun run tokens` (packages/tokens/scripts/generate.ts; a test
+// fails while it is stale), so the generator runs again here. Before the upstream's 2026-12-06 refactor there were a
+// docs copy of tokens.css and hand-written objects in packages/tokens/src/index.ts: both still handled when present.
 if (brand.theme) {
   const theme: {
     light?: Record<string, string>;
@@ -1034,7 +1036,10 @@ if (brand.theme) {
     replaceHexIn?: string[];
   } = JSON.parse(readFileSync(join(PROFILE, brand.theme), "utf8"));
   const BLOCKS = { light: ':root,\n[data-theme="light"] {', dark: '[data-theme="dark"] {' } as const;
-  for (const css of ["docs/design/design-system/tokens.css", "packages/ui/src/styles/tokens.css"]) {
+  const CSS_COPIES = ["docs/design/design-system/tokens.css", "packages/ui/src/styles/tokens.css"].filter(
+    (f, i) => i === 1 || existsSync(join(SRC, f)),
+  );
+  for (const css of CSS_COPIES) {
     let s = read(css);
     for (const mode of ["light", "dark"] as const) {
       const start = s.indexOf(BLOCKS[mode]);
@@ -1053,6 +1058,12 @@ if (brand.theme) {
     }
     write(css, s);
     count("theme", css, Object.keys(theme.light ?? {}).length + Object.keys(theme.dark ?? {}).length);
+  }
+  const GENERATOR = "packages/tokens/scripts/generate.ts";
+  if (existsSync(join(SRC, GENERATOR))) {
+    const gen = Bun.spawnSync(["bun", GENERATOR], { cwd: SRC, stdout: "pipe", stderr: "pipe" });
+    if (gen.exitCode !== 0) fail(`theme: ${GENERATOR} failed: ${gen.stderr.toString().trim()}`);
+    else count("theme", "packages/tokens/src/generated.ts", 1);
   }
   const TS = "packages/tokens/src/index.ts";
   let ts = read(TS);
@@ -1075,7 +1086,7 @@ if (brand.theme) {
     const start = ts.indexOf(`export const ${mode}: ThemeColors = {`);
     const end = ts.indexOf("\n};", start);
     if (start < 0 || end < 0) {
-      fail(`theme: ${mode} object not found in ${TS}`);
+      if (!existsSync(join(SRC, GENERATOR))) fail(`theme: ${mode} object not found in ${TS}`);
       continue;
     }
     let obj = ts.slice(start, end);
