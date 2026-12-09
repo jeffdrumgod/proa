@@ -131,7 +131,7 @@
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
-      "upstreamSha256": "dca97bf6253ac8e6d600fd3e0ac81023d792dfb0cf1c93d67f27ae525e37b965"
+      "upstreamSha256": "048b4f4123acff33dbb8a6ff01f4b4383f285f5cc0f6e6dea32cc6f49d429fb4"
     },
     "docs/design/desktop/wall.ts": {
       "file": "override/docs/design/desktop/wall.ts",
