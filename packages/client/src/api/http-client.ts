@@ -7,7 +7,19 @@ import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { browserTimezone } from "../lib/routines";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { fetchServerRelease } from "../lib/server-release";
-import type { SurfaceView, ViewBoard, ViewScreen, ViewTask } from "../lib/surface-view";
+import type {
+  SurfaceView,
+  ViewApproval,
+  ViewBoard,
+  ViewConnect,
+  ViewConnectAi,
+  ViewPlan,
+  ViewScreen,
+  ViewSecret,
+  ViewSecretValue,
+  ViewSignInStatus,
+  ViewTask,
+} from "../lib/surface-view";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { createLiveApi } from "../live/api";
 import type { PluginCatalog, PluginInstall } from "../plugins/types";
@@ -274,6 +286,7 @@ import type {
   StorageMigration,
   StorageTestResult,
   SuggestedAi,
+  SupportChatIdentity,
   SurfaceLink,
   SurfaceLinkCode,
   SurfaceLinks,
@@ -604,6 +617,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       restart: async (orgId, id, input = {}) =>
         (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/${enc(id)}/restart`, { json: input })).plugin,
       remove: (orgId, id) => request<void>(`${org(orgId)}/plugins/${enc(id)}`, { method: "DELETE" }),
+      finishXSignIn: async (orgId, search) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/x-api/return`, { json: { search } })).plugin,
     },
     vault: {
       overview: (orgId) => request<VaultOverview>(`${org(orgId)}/vault`),
@@ -702,6 +717,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       authConfig: () => request<AuthConfig>("/api/app/auth-config"),
       referralsLink: (returnTo) =>
         request<{ url: string; expiresAt: string }>("/api/app/referrals-link", { json: { returnTo } }),
+      supportChatIdentity: () => request<SupportChatIdentity>("/api/app/support-chat/identity"),
       signInOptions: (input, humanCheck) =>
         request<SignInOptions>("/api/app/sign-in-options", { json: input, headers: humanCheckHeaders(humanCheck) }),
       me: () => nullOn(401, () => request<Me>("/api/app/me")),
@@ -746,6 +762,39 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       done: (session) =>
         request<{ handoff: BrowserHandoff | null }>("/api/app/view/screen/done", { json: {}, ...viewSession(session) }),
+      plan: (session) => request<ViewPlan>("/api/app/view/plan", viewSession(session)),
+      billingLink: (session) =>
+        request<{ url: string }>("/api/app/view/billing-link", { json: {}, ...viewSession(session) }),
+      secret: (session) => request<ViewSecret>("/api/app/view/secret", viewSession(session)),
+      saveSecret: (session, input: ViewSecretValue) =>
+        request<{ title: string; keyHint: string | null }>("/api/app/view/secret/vault", {
+          json: input,
+          ...viewSession(session),
+        }),
+      answerSecret: (session, input) =>
+        request<{ saved: boolean }>("/api/app/view/secret/answer", { json: input, ...viewSession(session) }),
+      declineSecret: (session) => request<void>("/api/app/view/secret/decline", { json: {}, ...viewSession(session) }),
+      connectAi: (session) => request<ViewConnectAi>("/api/app/view/connect-ai", viewSession(session)),
+      saveKey: (session, input) =>
+        request<{ keyHint: string }>("/api/app/view/connect-ai/key", { json: input, ...viewSession(session) }),
+      beginSignIn: (session, kind) =>
+        request<AccountLoginStart>("/api/app/view/connect-ai/sign-in", { json: { kind }, ...viewSession(session) }),
+      sendSignInCode: (session, box) =>
+        request<void>("/api/app/view/connect-ai/sign-in/code", { json: { box }, ...viewSession(session) }),
+      signInStatus: (session) => request<ViewSignInStatus>("/api/app/view/connect-ai/sign-in", viewSession(session)),
+      connect: (session) => request<ViewConnect>("/api/app/view/connect", viewSession(session)),
+      startConnect: (session) =>
+        request<{ url: string | null; connected: boolean }>("/api/app/view/connect/start", {
+          json: {},
+          ...viewSession(session),
+        }),
+      completeConnect: (session, input) =>
+        request<{ connected: boolean }>("/api/app/view/connect/complete", { json: input, ...viewSession(session) }),
+      connectDatabase: (session, url) =>
+        request<{ label: string }>("/api/app/view/connect/database", { json: { url }, ...viewSession(session) }),
+      approval: (session) => request<ViewApproval>("/api/app/view/approval", viewSession(session)),
+      decide: (session, input) =>
+        request<{ status: string }>("/api/app/view/approval/decide", { json: input, ...viewSession(session) }),
     },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
@@ -1158,10 +1207,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             request<{ consultations: RunConsultation[] }>(`${org(orgId)}/channels/${enc(channelId)}/consultations`),
           )) ?? { consultations: [] }
         ).consultations,
-      consultation: (orgId, channelId, consultationId) =>
+      consultation: (orgId, channelId, consultationId, whole) =>
         nullOn(404, () =>
           request<ConsultationConversation>(
-            `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}`,
+            `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}${whole ? "?whole=1" : ""}`,
           ),
         ),
       usage: async (orgId) => {

@@ -177,6 +177,7 @@ export {
   type CodeApi,
   type CodeChange,
   type CodeChangeStatus,
+  type CodeCommand,
   type CodeCommit,
   type CodeConversation,
   type CodeDiff,
@@ -218,6 +219,8 @@ export {
   newestCodeSessionNotices,
   useAddCodeSessionDevice,
   useCloseCodeSession,
+  useCodeCommands,
+  useCodeConversationActions,
   useCodeDiff,
   useCodeFile,
   useCodeFiles,
@@ -516,6 +519,7 @@ export {
 } from "./live/types";
 export {
   PLUGIN_POLL_MS,
+  useFinishXSignIn,
   useInstallPlugin,
   usePlugin,
   usePluginCatalog,
