@@ -928,6 +928,16 @@
       "find": "  expect(source(\"agent/AgentAvatar.tsx\")).toContain(\"borderRadius: radius ?? size * 0.3\");",
       "replace": "  expect(source(\"agent/AgentAvatar.tsx\")).toContain(\"borderRadius: radius ?? size / 2\");",
       "count": 1
+    },
+    {
+      "why": "watch: the product's name in the Apple Watch app's words (ADR 0279)",
+      "files": [
+        "apps/mobile/watch/AgentesWatch/PairView.swift",
+        "apps/mobile/watch/AgentesWatch/Voice.swift",
+        "apps/mobile/watch/AgentesWidgets/AgentesWidgets.swift"
+      ],
+      "pattern": "agentes\\.chat",
+      "replace": "Proa"
     }
   ],
   "texts": {
