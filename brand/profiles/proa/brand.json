@@ -37,6 +37,10 @@
   },
   "theme": "theme.json",
   "overrides": {
+    "packages/ui/test/watch-accessories.test.ts": {
+      "file": "override/packages/ui/test/watch-accessories.override-test.ts",
+      "upstreamSha256": "54914db80605efe3d2093e88c198233b3ead10d291117325ae716014aa30dcb5"
+    },
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
       "upstreamSha256": "f65c063664ec7fa6c53b0e0eb9228dfc12cda2299c89a8a5cd352240602628bb"
@@ -938,6 +942,13 @@
       ],
       "pattern": "agentes\\.chat",
       "replace": "Proa"
+    },
+    {
+      "why": "watch: no Apple Watch app in the Proa build (it draws the upstream's agent, not Timo: override watch-accessories test)",
+      "file": "apps/mobile/app.config.ts",
+      "find": "    // The Apple Watch app and its complications (ADR 0279): two watchOS targets built from apps/mobile/watch, the app\n    // embedded in this one. The iPhone hands it the session (modules/watch-link).\n    \"./plugins/with-watch-app\",\n",
+      "replace": "    // Proa: no Apple Watch app (ADR 0279) until the watch draws Timo.\n",
+      "count": 1
     }
   ],
   "texts": {
