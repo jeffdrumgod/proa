@@ -8,6 +8,7 @@ import { messagePath } from "@agenteschat/client/lib/message-links";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { layOutRows } from "./fake-layout";
 import { renderApp, screen, settle } from "./render";
 
 let restoreFrames = () => {};
@@ -143,6 +144,47 @@ describe("a message link in a message is a pill", () => {
     expect(out?.getAttribute("target")).toBe("_blank");
     expect(out?.classList.contains("link-pill--site")).toBe(true);
     expect(document.querySelector(".message-ref")).toBeNull();
+  });
+});
+
+describe("a link to another page of the app", () => {
+  const vault = `/org/${ORG_ID}/settings/vault`;
+  const words = () => `abra [Configurações › Cofre](${at(vault)}) ou [a doc](https://docs.example.com/vault)`;
+
+  test("opens in this tab, through the app; a link out still opens a new tab", async () => {
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(words())) });
+    await settle(6);
+    const own = screen().getByRole("link", { name: "Configurações › Cofre" });
+    expect(own.getAttribute("href")).toBe(vault);
+    expect(own.getAttribute("target")).toBeNull();
+    const out = screen().getByRole("link", { name: "a doc" });
+    expect(out.getAttribute("target")).toBe("_blank");
+    const open = spyOn(window, "open");
+    await act(async () => fireEvent.click(own));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(vault);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test("⌘-click or the middle button leaves it to the browser: a new tab, this one stays", async () => {
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(words())) });
+    await settle(6);
+    const own = screen().getByRole("link", { name: "Configurações › Cofre" });
+    const meta = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+    await act(async () => void own.dispatchEvent(meta));
+    const middle = new MouseEvent("click", { bubbles: true, cancelable: true, button: 1 });
+    await act(async () => void own.dispatchEvent(middle));
+    expect(meta.defaultPrevented).toBe(false);
+    expect(middle.defaultPrevented).toBe(false);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
+  });
+
+  test("a path of this server the app has no page for stays a link out", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
+      api: createFakeApi(withLinks(`[o arquivo](${at("/no-such-page/report.pdf")})`)),
+    });
+    await settle(6);
+    expect(screen().getByRole("link", { name: "o arquivo" }).getAttribute("target")).toBe("_blank");
   });
 });
 
@@ -320,16 +362,8 @@ describe("a link to a message far back", () => {
 
   test("the latest page brings it first: the page around it lands above it, and it stays where it stood", async () => {
     const { around, latest, open } = await fromSavedCopy();
-    // happy-dom has no layout: each message 40 px under the one before it, the list scrolled by its scrollTop. It
-    // stays at its very top, where Chromium doesn't anchor (and Safari never does).
-    const proto = HTMLElement.prototype as { getBoundingClientRect(): DOMRect };
-    const layout = proto.getBoundingClientRect;
-    proto.getBoundingClientRect = function (this: HTMLElement) {
-      const list = this.closest<HTMLElement>(".channel__messages");
-      if (!list || !this.classList.contains("ac-msg")) return layout.call(this);
-      const top = [...list.querySelectorAll(".ac-msg")].indexOf(this) * 40 - list.scrollTop;
-      return { top, bottom: top + 40, height: 40, left: 0, right: 800, width: 800 } as DOMRect;
-    };
+    // The list stays at its very top, where Chromium doesn't anchor (and Safari never does).
+    const ownLayout = layOutRows();
     try {
       await open("far-230");
       // The server's latest page lands first, and brings it: lit, 30 messages above it.
@@ -345,7 +379,7 @@ describe("a link to a message far back", () => {
       expect(row("far-199")).not.toBeNull();
       expect(row("far-230")?.getBoundingClientRect().top).toBe(stood as number);
     } finally {
-      delete (proto as Partial<typeof proto>).getBoundingClientRect;
+      ownLayout();
     }
   });
 

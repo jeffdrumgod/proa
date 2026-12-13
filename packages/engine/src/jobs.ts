@@ -22,10 +22,20 @@ import { PLAN_OPENED_JOB } from "./audience";
 import { routinePostRun, runAuthorityById } from "./authority";
 import { AUTONOMY_REPORT_JOB, queueAutonomyEmail } from "./autonomy-report";
 import { closePoll, POLL_CLOSE_JOB } from "./blocks";
-import { PLAN_LENT_JOB } from "./brain-settings";
 import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy } from "./brakes";
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
+import { sayRunAnswer } from "./calls/bridge";
+import {
+  CALL_RECAP_JOB,
+  CALL_RING_TIMEOUT_JOB,
+  CALL_SAY_JOB,
+  CALL_SWEEP_JOB,
+  endChannelCalls,
+  ringTimedOut,
+  sweepCalls,
+} from "./calls/calls";
+import { postCallRecap } from "./calls/recap";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { announceJoins, CHANNEL_JOINED_JOB } from "./channel-joins";
 import { tellChannelLead } from "./channel-lead";
@@ -64,7 +74,6 @@ import {
   type EmailArt,
   PLAN_WAITING_JOB,
   queueAccountOpenedEmail,
-  queuePlanLent,
   queuePlanOpenedEmail,
   queuePlanWaiting,
   sendPlanWaitingEmail,
@@ -115,6 +124,7 @@ import { onMissionTaskEnded, syncMissionFiles } from "./mission-sync";
 import { afterMachineTaskEnded, afterMissionRunEnded, startQueuedMissionTasks } from "./mission-worktree";
 import { type MissionDeps, missionOfThread, missionRole, reactivateMission } from "./missions";
 import { KEEP_GOING_JOB, keepMissionGoing, type MissionEngine } from "./missions-engine";
+import { NO_INTERNET_NOTICE_JOB, noticeAgentsNoInternet } from "./no-internet-notice";
 import { notifyMessage } from "./notification-producers";
 import { ORG_FILES_PURGE_ATTEMPTS, ORG_FILES_PURGE_JOB, USER_FILES_PURGE_JOB } from "./organizations";
 import { outOfOfficeIds } from "./out-of-office";
@@ -159,7 +169,14 @@ import { ROUTE_RELEASED_JOB } from "./steering";
 import { purgeOrgFiles, purgeUserFiles, runMigration, type StorageDeps } from "./storage";
 import { postStretchCard, STRETCH_JOB, type StretchHold } from "./stretch";
 import { forgetReplyWords } from "./support-requests";
-import { fallBack, queueSurfaceDelivery, SURFACE_FALLBACK_JOB, surfacePlanStarted } from "./surfaces/deliveries";
+import {
+  fallBack,
+  queueSurfaceDelivery,
+  SURFACE_ANSWER_JOB,
+  SURFACE_FALLBACK_JOB,
+  surfaceAnswerKept,
+  surfacePlanStarted,
+} from "./surfaces/deliveries";
 import { sayTeamHello } from "./team-templates";
 import {
   postTeamWeek,
@@ -1073,6 +1090,21 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         String(job.payload.routineRunId),
       );
     },
+    [CALL_RECAP_JOB]: async (job) => {
+      if (!deps.calls) return;
+      await postCallRecap({ ...deps.calls, resolveModel: deps.calls.recapModel }, String(job.payload.callId));
+    },
+    [CALL_SWEEP_JOB]: async () => {
+      if (deps.calls) await sweepCalls(deps.calls);
+    },
+    [CALL_SAY_JOB]: async (job) => {
+      if (!deps.calls) return;
+      const { callId, agentId, runId } = job.payload;
+      await sayRunAnswer(deps.calls, { callId: String(callId), agentId: String(agentId), runId: String(runId) });
+    },
+    [CALL_RING_TIMEOUT_JOB]: async (job) => {
+      if (deps.calls) await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId));
+    },
     [VOICE_JOB]: async (job, ctx) => {
       if (!deps.voice) throw new PermanentJobError("no voice engine configured");
       await transcribeVoiceClip(deps.voice, String(job.payload.clipId), { finalAttempt: ctx.finalAttempt });
@@ -1100,6 +1132,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     // A deleted channel's contents (`purgeChannel`): a no-op for one that isn't deleted.
     [CHANNEL_DELETE_JOB]: async (job) => {
+      if (deps.calls) await endChannelCalls(deps.calls, orgOf(job), String(job.payload.channelId));
       await purgeChannel(
         { db: deps.db, pubsub: deps.pubsub, ...(deps.voice ? { blobs: deps.voice.blobs } : {}) },
         orgOf(job),
@@ -1181,6 +1214,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [SURFACE_PLAN_JOB]: async (job) => {
       await surfacePlanStarted({ ...deps, router: messageRouter(deps) }, orgOf(job), job.payload.first === true);
     },
+    // A connect page of the outside chat connected an AI: the message its no-AI card kept is answered there.
+    [SURFACE_ANSWER_JOB]: async (job) => {
+      const { linkId, userId, cardId } = job.payload as { linkId: string; userId: string; cardId: string };
+      await surfaceAnswerKept({ ...deps, router: messageRouter(deps) }, orgOf(job), { linkId, userId, cardId });
+    },
     [FEEDBACK_JOB]: async (job) => {
       if (isFeedbackRelay((job.payload.feedback as Feedback | undefined)?.to)) {
         await relayQueuedFeedback(deps.feedbackFetch ?? fetch, job.payload, deps.feedbackBlobs);
@@ -1206,16 +1244,6 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       // No address for the email's link: a server without emailArt sends no email anyway.
       if (!deps.emailArt) return;
       await queuePlanOpenedEmail(deps.db, deps.emailArt.home, orgOf(job), job.id, job.payload);
-    },
-    // Someone gave an agent another person's plan: that person's inbox note and email (`setAgentBrain`).
-    [PLAN_LENT_JOB]: async (job) => {
-      await queuePlanLent(
-        { db: deps.db, pubsub: deps.pubsub },
-        deps.emailArt?.home ?? null,
-        orgOf(job),
-        job.id,
-        job.payload,
-      );
     },
     "waitlist.contact": async (job) => {
       if (!deps.email) throw new PermanentJobError("no email sender configured");
@@ -1293,6 +1321,16 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [COMPUTER_DOWN_JOB]: async (job) => {
       // A job queued with `stage: "email"` before computer notices stopped mailing is one more "down" check.
       await noticeComputerDown({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.machineId));
+    },
+    // A run still waits on a computer's internet a while later: who can fix it hears it (ADR 0237).
+    [NO_INTERNET_NOTICE_JOB]: async (job) => {
+      if (!job.orgId) return;
+      await noticeAgentsNoInternet(
+        { db: deps.db, pubsub: deps.pubsub },
+        job.orgId,
+        String(job.payload.machineId),
+        String(job.payload.key),
+      );
     },
     // A computer in standby wanted awake a grace ago: still asleep, people see it down (ADR 0161).
     [WAKE_OVERDUE_JOB]: async (job) => {

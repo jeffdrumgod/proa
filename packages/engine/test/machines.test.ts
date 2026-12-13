@@ -58,6 +58,7 @@ import {
   setAgentCoAuthor,
   setAgentComputerTarget,
   setMyLocale,
+  setOrgAccent,
   setServerStartedAt,
   shownMaintenance,
   shownMoving,
@@ -1290,6 +1291,24 @@ describe("hub", () => {
 
     await runner.disconnect();
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
+  });
+
+  test("a picture of a screen sent through machine_rpc is read once and not kept there", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+
+    const { picture } = await hubB.call(paired.machineId, {
+      op: "browser.picture",
+      agent: { id: f.agent.id, handle: f.agent.handle },
+    });
+    expect(picture?.width).toBe(1);
+    const [row] = await f.db.select().from(schema.machineRpc);
+    expect(row).toMatchObject({ status: "done", reply: null });
   });
 
   test("a reply whose signal was lost waits for the caller's next read, which a pub/sub that missed events brings now", async () => {
@@ -2633,6 +2652,27 @@ test("the start-page language follows the responsible person and changes reach t
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("ja");
   await setMyLocale(f.db, f.owner.id, "en", false, f.pubsub);
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("en");
+});
+
+test("the workspace's accent goes with its agents, and a new one reaches the runner", async () => {
+  f = await setup({ machines: true });
+  const paired = await pair();
+  const agent = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Ada", handle: "ada-accent" },
+    { model: "claude-sonnet-5-5" },
+  );
+  await setAgentComputerTarget(deps(), f.owner.id, f.org.id, agent.id, paired.machineId);
+  const accent = async () =>
+    (await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.accent;
+  expect(await accent()).toBeUndefined();
+  const signals: unknown[] = [];
+  f.pubsub.subscribe(MACHINE_CONTROL_TOPIC, (e) => signals.push(e));
+  await setOrgAccent(f, f.owner.id, f.org.id, "#F97316");
+  expect(await accent()).toBe("#f97316");
+  expect(signals).toContainEqual({ type: "machine.agents", orgId: f.org.id });
 });
 
 test("an agent whose brain's shell runs in its CLI's own sandbox has no containers service (ADR 0169)", async () => {

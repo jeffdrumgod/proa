@@ -484,7 +484,8 @@ export function createConnectorToolSource(
           eq(schema.connectorToolPins.orgId, connection.orgId),
           eq(schema.connectorToolPins.connectionId, connection.id),
         ),
-      );
+      )
+      .orderBy(schema.connectorToolPins.toolName);
     const tools = rows.filter((r) => pinned(r.name));
     return tools.length > 0 ? { tools, instructions: connection.instructions ?? null } : null;
   }
@@ -571,8 +572,9 @@ export function createConnectorToolSource(
    * What a tool call to a listed host carries in `params._meta` (ADR 0181): a JWT signed with that host's secret that
    * says which workspace, agent, run and connection is calling, the person the run acts for, what thinks for the run
    * and the conversation it answers in, and `fed` (`webhook` or `app`) when text from outside the team feeds the run,
-   * with `group`, the routine's "Group calls by" value its webhook calls share, when they have one. Nothing for any other
-   * host, nor over http, where anyone on the way could read it and send it again within its life.
+   * with `routine`, the id of the routine whose calls feed it, and `group`, the "Group calls by" value those calls
+   * share, when they have one. Nothing for any other host, nor over http, where anyone on the way could read it and
+   * send it again within its life.
    */
   async function callerStatement(connection: ConnectorConnection, ctx: ToolContext) {
     const secret = listedSecret(connection);
@@ -605,6 +607,7 @@ export function createConnectorToolSource(
       conn: connection.id,
       ...(user ? { user } : {}),
       ...(fed ? { fed } : {}),
+      ...(brief?.routineId ? { routine: brief.routineId } : {}),
       ...(grouped?.line ? { group: grouped.line } : {}),
       ...(brain ? { brain } : {}),
       ...(provider ? { provider } : {}),
@@ -625,8 +628,8 @@ export function createConnectorToolSource(
   }
 
   /**
-   * A custom server's tools that an admin classified (hidden until then; `off`
-   * never shows). `approval` and sensitive tools ask a person for every call;
+   * A custom server's tools at the level they work at (they come in with one,
+   * ADR 0016 addendum of 2026-12-09; `off` never shows). `approval` and sensitive tools ask a person for every call;
    * `write` tools run on their own and each call goes to the audit log.
    * Composio's executor says which actions each call runs: reads go as the
    * server's reads, and "Aprovar sempre" covers its other actions one by one;

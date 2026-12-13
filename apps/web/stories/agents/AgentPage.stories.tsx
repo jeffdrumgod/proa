@@ -67,24 +67,61 @@ export const Overview: StoryObj = screen(page(), {
 
 export const Instructions: StoryObj = screen(page("?tab=instructions"));
 export const ToolsAndAccess: StoryObj = screen(page("?tab=access"));
+/** Drive at Read and write: its ⓘ says what that gives her, deleting files included. */
+export const ToolsAndAccessDrive: StoryObj = screen(page("?tab=access"), {
+  prepare: (api) =>
+    api.access.set(ORG_ID, ADA_ID, {
+      all: false,
+      connectors: {},
+      scopes: ["context:read", "memory:write", "skills:read", "drive:write"].map((scope) => ({
+        connectionId: null,
+        scope,
+      })),
+      tools: { allow: [], deny: [] },
+    }),
+  play: async () => {
+    await click("About Drive");
+    await expect(await body().findByRole("tooltip", undefined, { timeout: 5000 })).toHaveTextContent(
+      "Reads, creates, edits, organizes and deletes Drive files.",
+    );
+  },
+});
 export const Skills: StoryObj = screen(page("?tab=skills"));
 export const Memory: StoryObj = screen(page("?tab=memory"));
 export const Activity: StoryObj = screen(page("?tab=activity"));
 export const Files: StoryObj = screen(page("?tab=files"));
 export const Usage: StoryObj = screen(page("?tab=usage"));
-export const Settings: StoryObj = screen(page("?tab=settings"));
+/**
+ * The chosen tab from More, at the bar's end: whole on the narrowest phone and in German, the tabs that don't fit in
+ * More. The sections' strip under it fades where it goes on.
+ */
+export const Settings: StoryObj = { ...screen(page("?tab=settings")), tags: ["long-text", "narrow"] };
+/** In a headset, on a light color: its look tile is its own gradient in either theme, the band reads on it. */
+export const SettingsHeadset: StoryObj = screen(page("?tab=settings"), {
+  state: (state) => {
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) ada.appearance = { color: "violet", eyes: "round", accessory: "headset" };
+    return state;
+  },
+});
 
 export const SettingsBudget: StoryObj = screen(page("?tab=settings&sec=budget"));
 export const SettingsOwner: StoryObj = screen(page("?tab=settings&sec=owner"));
 export const SettingsAudience: StoryObj = screen(page("?tab=settings&sec=audience"));
 export const SettingsEditors: StoryObj = screen(page("?tab=settings&sec=editors"));
-export const SettingsChannels: StoryObj = screen(page("?tab=settings&sec=channels"));
+/** A section far along the strip: the page opens at its card, the tab bar held on top. */
+export const SettingsChannels: StoryObj = {
+  ...screen(page("?tab=settings&sec=channels")),
+  tags: ["long-text", "narrow"],
+};
 
 /** The workspace's own right hand has its own, shorter set of tabs. */
 export const RightHand: StoryObj = screen(page("", LODI_ID), { state: (state) => withRightHand(state) });
-export const RightHandMemory: StoryObj = screen(page("?tab=memory", LODI_ID), {
-  state: (state) => withRightHand(state),
-});
+/** Its last tab chosen: on a narrow phone the tabs that don't fit go into More, the chosen one stays whole. */
+export const RightHandMemory: StoryObj = {
+  ...screen(page("?tab=memory", LODI_ID), { state: (state) => withRightHand(state) }),
+  tags: ["narrow"],
+};
 export const RightHandInstructions: StoryObj = screen(page("?tab=instructions", LODI_ID), {
   state: (state) => withRightHand(state),
 });
@@ -193,10 +230,12 @@ export const NothingSetUp: StoryObj = screen(page(), {
   },
 });
 
-/** The bar's More menu, with the tabs that do not fit the bar. */
+/** The bar's More menu, with the tabs that do not fit the bar; on a phone the bar slides until More shows. */
 export const MoreTabsMenu: StoryObj = screen(page(), {
   play: async () => {
-    await click("More");
+    const more = (await body().findAllByRole("button", { name: "More" }, { timeout: 5000 })).at(-1) as HTMLElement;
+    more.scrollIntoView({ block: "nearest", inline: "nearest" });
+    await userEvent.click(more);
     await body().findByRole("menu", {}, { timeout: 5000 });
   },
 });

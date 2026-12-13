@@ -1,7 +1,6 @@
 import { retryInSeconds } from "@agenteschat/adapters";
 import { schema } from "@agenteschat/db";
 import {
-  ARTIFACT_LIMITS,
   activeLink,
   answerSurfaceQuestion,
   attachmentDisposition,
@@ -13,6 +12,7 @@ import {
   MAX_MESSAGE_ATTACHMENTS,
   MAX_MESSAGE_LENGTH,
   memoryJudging,
+  openSurfaceAddress,
   planViewLinks,
   postFromSurface,
   reactFromSurface,
@@ -24,6 +24,7 @@ import {
   SURFACE_TRIES_PER_SENDER,
   SURFACE_VIEW_KINDS,
   safeEqual,
+  sealSurfaceAddress,
   senderTriesKey,
   senderWorkspaces,
   sha256,
@@ -109,8 +110,13 @@ const LinkRequest = z
 // A new account from the surface (ADR 0187 §11): the form's second step.
 const SignUpCode = LinkRequest.omit({ email: true })
   .extend({
-    email: z.string().min(1).max(320).openapi({
-      description: "The same address as in the `POST /link-requests` before it, from the form's own memory.",
+    email: z.string().min(1).max(320).optional().openapi({
+      description:
+        "The same address as in the `POST /link-requests` before it, from the form's own memory. Give it or `requestId`, not both.",
+    }),
+    requestId: z.string().min(1).max(2048).optional().openapi({
+      description:
+        "The `requestId` of the `POST /link-requests` before it, in place of the address: for a chat with no form to remember the address.",
     }),
     code: z
       .string()
@@ -119,6 +125,9 @@ const SignUpCode = LinkRequest.omit({ email: true })
       .openapi({ description: "The six digits from the email, as typed. Spaces don't matter." }),
   })
   .strict()
+  .refine((body) => (body.email === undefined) !== (body.requestId === undefined), {
+    message: "Give the address or the request id, not both",
+  })
   .openapi("SurfaceSignUpCode");
 
 const LinkRequested = z
@@ -128,6 +137,10 @@ const LinkRequested = z
         "Two digits to show the person in the chat, and nowhere else. They type them in the app, signed in, to confirm.",
     }),
     expiresAt: z.string().openapi({ description: "The digits stop working then." }),
+    requestId: z.string().openapi({
+      description:
+        "Opaque, the same kind of answer for every address: hand it to `POST /link-requests/code` in place of the address, so a chat with no form keeps nothing it can read of it. It holds the address sealed with this server's key, for this sender alone.",
+    }),
   })
   .openapi("SurfaceLinkRequested");
 
@@ -154,9 +167,12 @@ const amongAccounts = {
   })
     .openapi("SurfaceSpeaker")
     .optional()
-    .openapi({ description: "Only when the sender is linked to several accounts: the one this is from." }),
+    .openapi({
+      description:
+        "The account this is from, with one account too: name it on the lines that confirm a link or a sign-up, so the person reads which account their chat is linked to. Left out only when the link is gone.",
+    }),
 };
-/** `account` is left out, not null, where there is one account: a service from before it reads the rest as it did. */
+/** `account` is left out, not null, when there is none. */
 const amongOf = <T extends { account: (z.infer<typeof Account> & { current: boolean }) | null }>({
   account,
   ...rest
@@ -209,6 +225,8 @@ const WorkspaceCount = z.number().int().openapi({
 });
 
 /** The whole multipart body of `POST /messages`. */
+// The bridge has its own 100 MiB envelope, separate from a Drive upload.
+const MESSAGE_FILE_BYTES = 50 * 1024 * 1024;
 const MESSAGE_MAX_BYTES = 100 * 1024 * 1024;
 
 const Binary = z.any().openapi({ type: "string", format: "binary" });
@@ -237,6 +255,10 @@ const Post = z
       }),
     voice: Binary.optional().openapi({ description: "One voice note, never with `files`." }),
     voiceDurationMs: z.coerce.number().int().positive().optional().openapi({ description: "Required with `voice`." }),
+    nudge: z.uuid().optional().openapi({
+      description:
+        "Only for the words a tap on a nudge's own button stands for (its summary): that `nudge` delivery's id. The message goes to the nudge's place, its account's link and the workspace it was sent for, instead of the current one, and the sender's choice of place stays as it was. `surface.no_workspace` when that place can't take it (the nudge is gone or another sender's, its link ended, or the person can't be answered there now).",
+    }),
   })
   .strict()
   .openapi("SurfaceMessage");
@@ -390,7 +412,7 @@ const Delivery = z
         id: z.uuid().openapi({ description: "What `POST /questions/{questionId}/answer` takes." }),
         title: z.string().openapi({
           description:
-            "The whole question, as the agent asked it or, for an event, in the person's language with its day and time. Show all of it over the options.",
+            "The whole question, as the agent asked it or, for an event, in the person's language with its day and time. When the reply's own words already ask it, they are the title and `text` is empty, so the question reads once. Show all of it over the options.",
         }),
         options: z
           .array(
@@ -411,7 +433,7 @@ const Delivery = z
     // Views (ADR 0187 §12): links to pages of core's own, sent with a reply.
     views: z.array(View).optional().openapi({
       description:
-        "Only on a reply the right hand sent a page with, on a `planHold` card (only with `plans=true`), on an agent's request for a secret (only with `secrets=true`), on an approval with no `approval` buttons and on a `nudge` while something waits on the person (only with `pages=true`; a nudge's request for a secret only with `secrets=true` too). Show each as a link button of your chat app under `text` (`title` as its label), or as a line with `title` and `url` where it has none. A link to a board or a task opens as often as needed for 48 hours from this listing; any other (a screen, a plan, a secret, a page to connect an account or to decide an approval) once, within 10 minutes. Each opens as this person for whoever has it: send it to nobody else, and never keep it. A delivery listed again carries new links. Absent: none.",
+        "Only on a reply the right hand sent a page with, on a `planHold` card (only with `plans=true`), on an agent's request for a secret (only with `secrets=true`), on an approval with no `approval` buttons and on a `nudge` while something waits on the person (only with `pages=true`; a nudge's request for a secret only with `secrets=true` too). Show each as a link button of your chat app under `text` (`title` as its label), or as a line with `title` and `url` where it has none. Each link opens as often as needed (a reload, another phone) for 48 hours from this listing, a screen's for 30 minutes, and a page that saves a secret, connects an account or decides an approval stops once that is done. Its path names its kind (`/v/<kind>`), its token is after the `#`: pass the `url` as it is. Each opens as this person for whoever has it: send it to nobody else, and never keep it. A delivery listed again carries new links. Absent: none.",
     }),
     planHold: z.boolean().openapi({
       description:
@@ -638,7 +660,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
       tags,
       summary: "A sender asks, from the surface's own form, to link the account of an email address",
       description:
-        "Never makes a link active, and never tells whether the address has an account. The answer is the same for an address with an account, without one, with one that may not link, with 3 requests waiting already, for a sender linked to 5 accounts already, and past a limit (5 tries an hour per sender, shared with typed codes, and 3 requests a day per sender): digits that may confirm nothing. Asking again while this sender's request waits gives new digits for it, and the earlier ones stop working: show the newest. A sender linked to other accounts adds this one beside them. An address with no account, while anyone may sign up on this server, gets an email with a six-digit code for `POST /link-requests/code`, from the same 3 a day per address. Say the same fixed lines to the person whatever the answer, and take the code in the form's next step: look at your email, if it has a code type it here, if it has a button open the app and type these digits. When an account can be linked, it gets an email (at most 3 a day per address, whoever asks: past them the request still waits in the app), and its signed-in owner confirms in the app with the digits, in one try, within 10 minutes. Keep nothing of the call but this answer, and the answer only until it is shown.",
+        "Never makes a link active, and never tells whether the address has an account. The answer is the same for an address with an account, without one, with one that may not link, with 3 requests waiting already, for a sender linked to 5 accounts already, and past a limit (5 tries an hour per sender, shared with typed codes, and 3 requests a day per sender): digits that may confirm nothing. Asking again while this sender's request waits gives new digits for it, and the earlier ones stop working: show the newest. A sender linked to other accounts adds this one beside them. An address with no account, while anyone may sign up on this server, gets an email with a six-digit code for `POST /link-requests/code`, from the same 3 a day per address, and so does the proven address of an account with no workspace yet. Say the same fixed lines to the person whatever the answer, and take the code in the form's next step: look at your email, if it has a code type it here, if it has a button open the app and type these digits. When an account can be linked, it gets an email (at most 3 a day per address, whoever asks: past them the request still waits in the app), and its signed-in owner confirms in the app with the digits, in one try, within 10 minutes. Keep nothing of the call but this answer, the digits only until they are shown and `requestId` only until the code comes.",
       request: { body: { required: true, content: { "application/json": { schema: LinkRequest } } } },
       responses: {
         202: json(LinkRequested),
@@ -670,7 +692,8 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
         });
       }
       if (asked.mailed) deps.wakeWorkers?.();
-      return c.json({ digits: asked.digits, expiresAt: asked.expiresAt.toISOString() }, 202);
+      const requestId = sealSurfaceAddress(deps.config.AGENTES_SECRET, input.externalId, input.email);
+      return c.json({ digits: asked.digits, expiresAt: asked.expiresAt.toISOString(), requestId }, 202);
     },
   );
 
@@ -681,7 +704,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
       tags,
       summary: "The code emailed to a new address, typed in the surface's own form: its account is made and linked",
       description:
-        "The form's step after `POST /link-requests`, only with the code the sender typed there. The right one makes an agentes.chat account with that address, a workspace of its own, and the sender's link to both. The person later signs in to the app with the address and makes a password there. Every other case is one `surface.code_gone`: a wrong, used or expired code (10 minutes, 5 tries), an address that has an account, sign-up closed. So the answer tells nothing of an address until its code is typed right. Typing it creates an account: the form's step shows the server's terms and privacy policy. Keep neither the address nor the code.",
+        "The form's step after `POST /link-requests`, only with the code the sender typed there. The right one makes an agentes.chat account with that address, a workspace of its own, and the sender's link to both: for an account with no workspace yet, the workspace and the link. The person later signs in to the app with the address and makes a password there. Every other case is one `surface.code_gone`: a wrong, used or expired code (10 minutes, 5 tries), an address whose account has a workspace, sign-up closed. So the answer tells nothing of an address until its code is typed right. Typing it creates an account: the form's step shows the server's terms and privacy policy. Keep neither the address nor the code.",
       request: { body: { required: true, content: { "application/json": { schema: SignUpCode } } } },
       responses: {
         201: json(SignedUp),
@@ -700,6 +723,9 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
       const audit = c.get("audit");
       audit.externalId = input.externalId;
       const { db, config, auth, adapters } = deps;
+      const { requestId, ...typed } = input;
+      // A request id that opens to nothing is a code never sent: the same `surface.code_gone`, counted as a try.
+      const email = typed.email ?? openSurfaceAddress(config.AGENTES_SECRET, input.externalId, requestId ?? "") ?? "";
       const { link, ...made } = await confirmSignUp(
         {
           db,
@@ -714,7 +740,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
               (await newWorkspace(db, config, userId, { name, mode: "personal" })).organization,
           },
         },
-        input,
+        { ...typed, email },
       );
       Object.assign(audit, { linkId: link.id, userId: link.userId, orgId: link.orgId });
       deps.wakeWorkers?.();
@@ -837,7 +863,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
       tags,
       summary: "A linked sender's message, posted as them in their DM with the workspace's right hand",
       description:
-        "Posted in the place the sender talks to now (their current account's link and the workspace it answers in), which the answer names: core chooses it, and nothing in the message does. At least one of `text`, `files`, `voice`. A voice note that isn't one core takes (type, size, bytes over 8 KB a second of its length, voice off) goes in as a file named `voice.<ext>`. The DM is marked read up to the message.",
+        "Posted in the place the sender talks to now (their current account's link and the workspace it answers in), which the answer names: core chooses it, and nothing in the message does but `nudge`, which names core's own row. At least one of `text`, `files`, `voice`. A voice note that isn't one core takes (type, size, bytes over 8 KB a second of its length, voice off) goes in as a file named `voice.<ext>`. The DM is marked read up to the message.",
       request: { body: { required: true, content: { "multipart/form-data": { schema: Post } } } },
       responses: {
         201: json(Posted),
@@ -864,7 +890,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
       if (voice && files.length > 0) return bad("A voice note goes alone, without files");
       if (voice && form.voiceDurationMs === undefined) return bad("voiceDurationMs is required with voice");
       if (!form.text && files.length === 0 && !voice) return bad("Send text, files or a voice note");
-      if (files.some((f) => f.size > ARTIFACT_LIMITS.fileBytes)) {
+      if (files.some((f) => f.size > MESSAGE_FILE_BYTES)) {
         return apiError(c, 413, "surface.too_large", "A file is over 50 MB");
       }
       const link = await activeLink(deps.db, form.externalId);
@@ -889,6 +915,7 @@ export function createSurfaceApp(deps: AppDeps, token: string, version: string) 
           text: form.text ?? null,
           forwarded: form.forwarded === "true",
           replyTo: form.replyTo ?? null,
+          nudge: form.nudge ?? null,
           files: await Promise.all(
             files.map(async (f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) })),
           ),

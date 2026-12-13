@@ -31,6 +31,7 @@ import { type ArtifactDeps, artifactFile, cleanFileName } from "../artifacts";
 import { runAuthorityById } from "../authority";
 import { markChannelRead } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import { firstName } from "../format";
 import { isMediaAfterReply, mediaOf } from "../media";
 import { messageLink, publicPageLink } from "../message-links";
 import { inMillisecondOf, postedBySql, readMarkFor } from "../message-place";
@@ -75,6 +76,8 @@ const {
 
 export const SURFACE_FALLBACK_MS = 5 * 60_000;
 export const SURFACE_FALLBACK_JOB = "surface.fallback";
+/** A `connect_ai` page of the surface connected an AI: the message its no-AI card kept is answered (`answerKept`). */
+export const SURFACE_ANSWER_JOB = "surface.answer_kept";
 export const SURFACE_DELIVERY_KEEP_MS = 7 * 24 * 3600_000;
 const SURFACE_CALL_KEEP_MS = 90 * 24 * 3600_000;
 
@@ -123,7 +126,10 @@ export interface SurfaceDeliveryView {
    */
   approval: { id: string; title: string } | null;
   choices: string[] | null;
-  /** The question the person may answer with a tap (`surfaceQuestionOf`); null for any other reply. */
+  /**
+   * The question the person may answer with a tap (`surfaceQuestionOf`); null for any other reply. A one-line reply
+   * that already asks it goes with its words as the title and an empty `text`, a relay never (`askedOnce`).
+   */
   question: SurfaceQuestion | null;
   /**
    * Links to pages of ours the right hand asked to send with this reply (`send_view_link`): each opens one view for
@@ -221,6 +227,10 @@ export async function surfaceConversation(
   return { userId: latest.userId, linkId: via.linkId };
 }
 
+/** `surfaceConversation` as of now: every message posted so far counts (the newest id there can be stands for it). */
+export const surfaceConversationNow = (db: Executor, orgId: string, channelId: string) =>
+  surfaceConversation(db, orgId, { id: "ffffffff-ffff-ffff-ffff-ffffffffffff", channelId, createdAt: new Date() });
+
 /**
  * The linked person who reads what a run posts on the surface: the one whose surface message it answers, or, for what
  * it posts later by itself, the one whose conversation here is on the surface now, unless another member started the
@@ -234,9 +244,7 @@ export async function surfaceReaderOfRun(
 ): Promise<{ userId: string; linkId: string } | null> {
   const turn = await surfaceOfRun(db, orgId, runId);
   if (turn) return turn;
-  // Every message posted so far counts: the newest id there can be stands for "now".
-  const now = { id: "ffffffff-ffff-ffff-ffff-ffffffffffff", channelId, createdAt: new Date() };
-  const place = await surfaceConversation(db, orgId, now);
+  const place = await surfaceConversationNow(db, orgId, channelId);
   // As `queueSurfaceDelivery` keeps it: what a run another member started posts here stays in the app.
   if (!place || (await startedByAnother(db, orgId, runId, place.userId))) return null;
   return place;
@@ -447,7 +455,6 @@ export async function surfacePlanStarted(
     .from(surfaceLinks)
     .where(and(eq(surfaceLinks.orgId, orgId), eq(surfaceLinks.surface, surface.id), eq(surfaceLinks.status, "active")));
   const since = new Date(Date.now() - SURFACE_DELIVERY_KEEP_MS);
-  const { answerNow } = await import("../no-ai");
   for (const link of links) {
     const membership = await getMembership(db, link.userId, orgId);
     if (!membership) continue;
@@ -490,26 +497,65 @@ export async function surfacePlanStarted(
       )
       .orderBy(desc(messages.createdAt))
       .limit(1);
-    if (!card) continue;
-    try {
-      await answerNow(deps, link.userId, orgId, card.id);
-    } catch (error) {
-      if (error instanceof ConflictError && error.code === "ai.still_missing") {
-        const url = publicPageLink(`/org/${orgId}`);
-        await tellOnSurface(deps, orgId, link, {
-          bodyCode: "surfacePlanNoAi",
-          bodyParams: { ...org, url },
-          push: false,
-        });
-        continue;
-      }
-      deps.log?.warn("surface: the kept message was not answered after the plan", {
-        orgId,
-        linkId: link.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    if (card) await answerKept(deps, orgId, link, membership.orgName, card.id);
   }
+}
+
+/**
+ * The message a no-AI card kept is answered now (`answerNow`), its reply going out on the surface. With still no AI,
+ * the line says to connect one, with a page for it where the surface shows one (`connectAiViewLinks`).
+ */
+async function answerKept(
+  deps: AnswerNowDeps & { log?: { warn(message: string, data?: Record<string, unknown>): void } },
+  orgId: string,
+  link: { id: string; userId: string },
+  orgName: string,
+  cardId: string,
+): Promise<void> {
+  const { answerNow } = await import("../no-ai");
+  try {
+    await answerNow(deps, link.userId, orgId, cardId);
+  } catch (error) {
+    if (error instanceof ConflictError && error.code === "ai.still_missing") {
+      await tellOnSurface(deps, orgId, link, {
+        bodyCode: "surfacePlanNoAi",
+        bodyParams: { org: orgName, url: publicPageLink(`/org/${orgId}`) },
+        meta: { keptCardId: cardId },
+        push: false,
+      });
+      return;
+    }
+    deps.log?.warn("surface: the kept message was not answered", {
+      orgId,
+      linkId: link.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    // Whatever stopped it (the agent no longer answers them, the card is gone), the person hears a way on.
+    await tellOnSurface(deps, orgId, link, { bodyCode: "surfaceAnswerAgain", push: false });
+  }
+}
+
+/** Job `SURFACE_ANSWER_JOB`: while the link and the membership stand, the card's kept message is answered. */
+export async function surfaceAnswerKept(
+  deps: AnswerNowDeps & { log?: { warn(message: string, data?: Record<string, unknown>): void } },
+  orgId: string,
+  input: { linkId: string; userId: string; cardId: string },
+): Promise<void> {
+  const surface = surfaceOn();
+  if (!surface) return;
+  const [link] = await deps.db
+    .select({ id: surfaceLinks.id, userId: surfaceLinks.userId })
+    .from(surfaceLinks)
+    .where(
+      and(
+        eq(surfaceLinks.id, input.linkId),
+        eq(surfaceLinks.userId, input.userId),
+        eq(surfaceLinks.surface, surface.id),
+        eq(surfaceLinks.status, "active"),
+      ),
+    );
+  const membership = link ? await getMembership(deps.db, link.userId, orgId) : null;
+  if (link && membership) await answerKept(deps, orgId, link, membership.orgName, input.cardId);
 }
 
 type Closed = Pick<
@@ -715,6 +761,7 @@ export async function listSurfaceDeliveries(
               plans: options.plans === true,
               secrets: options.secrets === true,
               pages: options.pages === true,
+              relay: relay !== null,
             })),
             ...(relay ? { kind: "relay" as const, relay } : {}),
           }
@@ -762,6 +809,54 @@ async function messageOf(db: Executor, orgId: string, id: string, createdAt: Dat
 type StoredMessage = NonNullable<Awaited<ReturnType<typeof messageOf>>>;
 
 const isPlanHoldCard = (m: StoredMessage) => (m.meta.noAi as { reason?: unknown } | undefined)?.reason === "plan_hold";
+
+/** The no-AI cards the person ends by connecting an AI, and each one's line in the apps' words (`chat.body.*`). */
+const SURFACE_NO_AI_KEYS = {
+  no_key: "no_ai",
+  not_signed_in: "no_ai_signed_out",
+  plan_not_shared: "no_ai_plan_not_shared",
+  plans_not_yours: "no_ai_plans_not_yours",
+} as const;
+type SurfaceNoAiReason = keyof typeof SURFACE_NO_AI_KEYS;
+
+/**
+ * A no-AI card (`meta.noAi`) whose way out is connecting an AI: no AI at all, its account signed out (never the
+ * computer's own sign-in of a CLI, which no page of ours makes), or a plan that serves only someone else (the page
+ * signs in the person's own). Its reason, else null.
+ */
+export function surfaceNoAiReason(noAi: unknown): SurfaceNoAiReason | null {
+  const card = noAi as { reason?: unknown; own?: unknown } | undefined;
+  const reason = card?.reason;
+  if (typeof reason !== "string" || !Object.hasOwn(SURFACE_NO_AI_KEYS, reason)) return null;
+  return reason === "not_signed_in" && card?.own ? null : (reason as SurfaceNoAiReason);
+}
+
+/**
+ * The card a `connect_ai` page answers once it connects, the agent its plan thinks for, and the way the card's
+ * message asked for (`ConnectIntent`): a no-AI card itself, or the one the right hand's "connect an AI" line after a
+ * plan kept (`answerKept`). Null for anything else.
+ */
+function keptForAi(m: StoredMessage): { id: string; agentId: string; intent?: unknown; provider?: unknown } | null {
+  if (!m.authorAgentId) return null;
+  if (m.meta.bodyCode === "surfacePlanNoAi")
+    return typeof m.meta.keptCardId === "string" ? { id: m.meta.keptCardId, agentId: m.authorAgentId } : null;
+  const card = m.meta.noAi as { intent?: unknown; provider?: unknown } | undefined;
+  return surfaceNoAiReason(card) ? { id: m.id, agentId: m.authorAgentId, ...card } : null;
+}
+
+/** A no-AI card's line in the reader's language, as the apps say it; null when its words need what it lacks. */
+function surfaceNoAiText(locale: AppLocale, noAi: unknown): string | null {
+  const reason = surfaceNoAiReason(noAi);
+  if (!reason) return null;
+  const { owner, plan } = noAi as { owner?: unknown; plan?: unknown };
+  if (reason !== "plans_not_yours") return serverText(locale, `chat.body.${SURFACE_NO_AI_KEYS[reason]}`);
+  return typeof owner === "string"
+    ? serverText(locale, "chat.body.no_ai_plans_not_yours", {
+        owner: firstName(owner),
+        plan: typeof plan === "string" ? plan : "Claude",
+      })
+    : null;
+}
 
 /** The tones the apps draw an agent's charts in: its own color, or the workspace's for one with none. */
 async function chartTone(db: Executor, orgId: string, agentId: string | null): Promise<SkyPair> {
@@ -913,9 +1008,9 @@ async function contentOf(
   locale: AppLocale,
   /**
    * `plans`, `secrets`, `pages`: the service shows the plan view, the secret view, the `PAGE_VIEW_KINDS` (an older one
-   * can't read their kind).
+   * can't read their kind). `relay`: the service sends only a relay's `text`, so its words stay there (`askedOnce`).
    */
-  hold: { membership: Membership; plans: boolean; secrets: boolean; pages: boolean },
+  hold: { membership: Membership; plans: boolean; secrets: boolean; pages: boolean; relay?: boolean },
 ) {
   const { artifacts, artifactVersions, agentQuestions } = schema;
   const ids = fileIdsOf(m.meta);
@@ -974,8 +1069,7 @@ async function contentOf(
       ? serverText(locale, "chat.body.calendar_proposal", { title: proposal.title })
       : null;
   // Imported on use, as `views.ts` below: it reads the calendar and the blocks, which import far more.
-  const { surfaceQuestionOf } = await import("./questions");
-  const question = await surfaceQuestionOf({ db, artifacts: artifactDeps }, orgId, m, link.userId, locale);
+  const { askedOnce, surfaceQuestionOf } = await import("./questions");
   // Imported on use: `views.ts` imports this file, and the screens and tasks it reads import far more.
   const views = await import("./views");
   // The card's own body says "a plan and an AI connected" in English: here it says what the person can do about it.
@@ -987,18 +1081,34 @@ async function contentOf(
     hold.secrets && typeof meta.secretRequestId === "string"
       ? await views.secretViewLinks(db, orgId, link, meta.secretRequestId, locale)
       : [];
+  // Nothing answers for want of an AI: a page to connect one goes with the line, and connecting there answers the
+  // message it kept. A service with no such page gets the way to the app.
+  const kept = keptForAi(m);
+  const connectViews = kept && hold.pages ? await views.connectAiViewLinks(db, orgId, link, kept, locale) : [];
   // A page with the app's card, decided there by the same rules: the surface may yet decline to draw the buttons.
   const pageViews = [
     ...secretViews,
     ...(hold.pages && typeof meta.approvalId === "string"
       ? await views.approvalViewLinks(db, orgId, link, meta.approvalId, locale)
       : []),
+    ...connectViews,
   ];
+  const noAiLine =
+    meta.bodyCode === "surfacePlanNoAi"
+      ? serverText(
+          locale,
+          connectViews.length > 0 ? "chat.body.surfacePlanNoAi" : "chat.body.surfacePlanNoAiApp",
+          (meta.bodyParams ?? {}) as Record<string, string>,
+        )
+      : surfaceNoAiText(locale, meta.noAi);
+  const said = planHold
+    ? serverText(locale, mayPay ? "chat.body.surfacePlanHold" : "chat.body.surfacePlanHoldAsk", org)
+    : (noAiLine ?? (await withMentionNames(db, orgId, approval?.text ?? proposed ?? charts.text)));
+  const question = await surfaceQuestionOf({ db, artifacts: artifactDeps }, orgId, m, link.userId, locale);
+  const once = hold.relay ? { text: said, question } : askedOnce(said, question);
   return {
     messageId: m.id,
-    text: planHold
-      ? serverText(locale, mayPay ? "chat.body.surfacePlanHold" : "chat.body.surfacePlanHoldAsk", org)
-      : await withMentionNames(db, orgId, approval?.text ?? proposed ?? charts.text),
+    text: once.text,
     files: [...files, ...charts.files.map(({ body: _, ...file }) => file)],
     media: media
       ? media.kind === "gif"
@@ -1008,7 +1118,7 @@ async function contentOf(
     card: cardKind && pageViews.length === 0 ? { kind: cardKind, url: messageLink(orgId, m) } : null,
     approval: offer && offered ? { id: offer.id, title: offer.title } : null,
     choices: asked?.choices?.length ? asked.choices : null,
-    question,
+    question: once.question,
     views:
       mayPay && hold.plans
         ? await views.planViewLinks(db, orgId, link, locale)

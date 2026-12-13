@@ -29,9 +29,7 @@ import {
   surfaceViewInfo,
   surfaceViewSession,
   VIEW_CONTROL_MS,
-  VIEW_FIRST_OPEN_MS,
   VIEW_LINK_MS,
-  VIEW_OPEN_MS,
   VIEW_SESSIONS_PER_LINK,
   viewBoard,
   viewLinksOf,
@@ -114,7 +112,7 @@ describe("asking for a view", () => {
     await link();
     const views = await asked();
     expect(views.map((v) => [v.kind, v.title])).toEqual([["board", "Tarefas"]]);
-    expect(views[0]?.url).toMatch(/^http:\/\/localhost:3000\/v#t=[A-Za-z0-9_-]{40,}$/);
+    expect(views[0]?.url).toMatch(/^http:\/\/localhost:3000\/v\/board#t=[A-Za-z0-9_-]{40,}$/);
     const [result] = await toolResults();
     expect(result?.isError).toBe(false);
     expect(result?.content).not.toContain("http");
@@ -236,6 +234,73 @@ describe("asking for a view", () => {
     await f.db.insert(surfaceDeliveries).values({ orgId: f.org.id, linkId: mine, kind: "reply", messageId: sent });
     await between(sent, posted.seq + 501);
     expect(await links()).toEqual([]);
+  });
+
+  test("the same reply in the app carries the view by kind and id, never a link, and the model writes for both", async () => {
+    await start();
+    await link();
+    await asked();
+    const [reply] = await f.db.select().from(messages).where(eq(messages.body, "Aqui está."));
+    expect(reply?.meta.views).toEqual([{ kind: "board", id: f.org.id }]);
+    expect(JSON.stringify(reply?.meta)).not.toContain("#t=");
+    const content = (await toolResults())[0]?.content ?? "";
+    expect(content).toContain("reads right in both places");
+    // How long the link works is the result sentence's to say: the note never contradicts it.
+    expect(content.split("reads right in both places")[1]).not.toMatch(/how long|lasts/);
+  });
+
+  test("the app's reply shows the same pages the outside chat sends: each once, no more than it carries", async () => {
+    const asks = [
+      { view: "board" },
+      { view: "task", task: 1 },
+      { view: "board" },
+      { view: "task", task: 2 },
+      { view: "task", task: 3 },
+    ];
+    await start(
+      {},
+      {
+        reply: (req: ModelRequest) => {
+          const last = JSON.stringify(req.messages.at(-1)?.content);
+          if (last.includes("tool_result")) return { chunks: ["Aqui está."] };
+          if (!last.includes("mostra")) return { chunks: ["ok"] };
+          return { chunks: [], toolUses: asks.map((input) => ({ name: SEND_VIEW_LINK_TOOL, input })) };
+        },
+      },
+    );
+    await link();
+    const tasks = [];
+    for (const title of ["Relatório", "Campanha", "Orçamento"])
+      tasks.push(
+        await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, { title }),
+      );
+    const sent = await asked();
+    const [reply] = await f.db.select().from(messages).where(eq(messages.body, "Aqui está."));
+    expect(reply?.meta.views).toEqual([
+      { kind: "board", id: f.org.id },
+      { kind: "task", id: tasks[0]?.id, number: 1 },
+      { kind: "task", id: tasks[1]?.id, number: 2 },
+    ]);
+    expect(sent.map((v) => v.kind)).toEqual(["board", "task", "task"]);
+  });
+
+  test("a task goes on the app's reply with its number, the way the app opens it", async () => {
+    await start({ view: "task", task: 1 });
+    await link();
+    const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Relatório",
+    });
+    await asked();
+    const [reply] = await f.db.select().from(messages).where(eq(messages.body, "Aqui está."));
+    expect(reply?.meta.views).toEqual([{ kind: "task", id: task.id, number: 1 }]);
+  });
+
+  test("a view refused to the model leaves no button on the app's reply", async () => {
+    await start({ view: "task", task: 99 });
+    await link();
+    await asked();
+    const [reply] = await f.db.select().from(messages).where(eq(messages.body, "Aqui está."));
+    expect(reply?.meta.views).toBeUndefined();
   });
 
   test("a task the person can't see is refused to the model, and no link goes out", async () => {
@@ -456,21 +521,26 @@ describe("an agent's screen", () => {
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: DESKTOP_SCOPE }]);
   }
 
-  test("the page is the agent's, its link opens once within ten minutes, and taking control closes it sooner", async () => {
+  test("the page is the agent's, its link opens again within 30 minutes, and taking control closes it sooner", async () => {
     await start({ view: "screen", agent: "@dev" }, { machines: true });
     await withScreen();
     await link();
     const [view] = await asked();
     expect([view?.kind, view?.title]).toEqual(["screen", "Tela de Dev"]);
+    expect(view?.url).toMatch(/\/v\/screen#t=/);
     const token = tokenOf(view?.url ?? "");
     const [row] = await f.db.select().from(verifications).where(like(verifications.identifier, "surface-view:%"));
-    expect((row?.expiresAt.getTime() ?? 0) - Date.now()).toBeLessThanOrEqual(VIEW_FIRST_OPEN_MS);
+    const lasts = (row?.expiresAt.getTime() ?? 0) - Date.now();
+    expect(VIEW_LINK_MS.screen).toBe(30 * 60_000);
+    expect(lasts).toBeLessThanOrEqual(VIEW_LINK_MS.screen);
+    expect(lasts).toBeGreaterThan(VIEW_LINK_MS.screen - 5_000);
     const opened = await openSurfaceView(f.db, token);
     expect(opened.view).toMatchObject({ kind: "screen", agentId: f.agent.id, agentName: "Dev", control: false });
-    const before = Date.parse(opened.view.expiresAt);
-    expect(before - Date.now()).toBeGreaterThan(VIEW_OPEN_MS - 5_000);
-    // Its page can take control, so a forwarded link never opens a second one.
-    expect(await codeOf(openSurfaceView(f.db, token))).toBe("view.opened");
+    expect(Date.parse(opened.view.expiresAt)).toBe(row?.expiresAt.getTime() ?? 0);
+    // A reload, another tab or another phone opens it again while it lasts.
+    const again = await openSurfaceView(f.db, token);
+    expect(again.session).not.toBe(opened.session);
+    expect(await codeOf(surfaceViewSession(f.db, opened.session))).toBe("ok");
 
     const taken = await markViewControl(f.db, opened.session);
     expect(taken.control).toBe(true);
