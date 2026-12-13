@@ -39,11 +39,11 @@
   "overrides": {
     "packages/ui/test/watch-accessories.test.ts": {
       "file": "override/packages/ui/test/watch-accessories.override-test.ts",
-      "upstreamSha256": "54914db80605efe3d2093e88c198233b3ead10d291117325ae716014aa30dcb5"
+      "upstreamSha256": "7e4bea2deacda50ae89b62fd485fcde21d85358213850d5329c78ae986c6cd28"
     },
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
-      "upstreamSha256": "f65c063664ec7fa6c53b0e0eb9228dfc12cda2299c89a8a5cd352240602628bb"
+      "upstreamSha256": "0818f320e94276c4dc5a8ae8c91ca4009cbf562a4940e5606971ea0c2e716c4f"
     },
     "apps/mobile/test/recorder.test.ts": {
       "file": "override/apps/mobile/test/recorder.override-test.ts",
@@ -51,7 +51,7 @@
     },
     "packages/ui/scripts/app-icons/scenes.mjs": {
       "file": "override/packages/ui/scripts/app-icons/scenes.mjs",
-      "upstreamSha256": "c5693b8a8e3ae3aef7bec692e09d2c6a7766841b2771c01cccf0c32bf6653b89"
+      "upstreamSha256": "ff074fe3cea1c59b83fcc4ff1738fce127cddbac6344f9dc9014bf452c3a9ffa"
     },
     "packages/ui/scripts/app-icons/scenes.d.mts": {
       "file": "override/packages/ui/scripts/app-icons/scenes.d.mts",
@@ -75,11 +75,11 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "51ca4d14d751443ede5014e74ce0afb42c7c956ccaabb2da177b8cd318558c36"
+      "upstreamSha256": "653489d8fbfb6d6b40ea5805f3987c7c080edcc67685bbbc4a62eb5e9d59a6a6"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "8e69f4e937f1573455e043a67a6d68259f6d4ddb73ea522c1fb7ad040ed3b65c"
+      "upstreamSha256": "7e0e70700b50879da6d72c6efa24a69b3c4f16154e3cf20962e141801ba60c1c"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -99,7 +99,7 @@
     },
     "packages/ui/src/sky/math.ts": {
       "file": "override/packages/ui/src/sky/math.ts",
-      "upstreamSha256": "d891d361758835f7011a910281e8c4940f2860348b504d67aa7aeaea16bbd1e8"
+      "upstreamSha256": "e9dca64bfec367a6d7a2cc1a657800ee21f09c063d72e78a60fad715d2197ac3"
     },
     "apps/desktop/scripts/pixel-art.ts": {
       "file": "override/apps/desktop/scripts/pixel-art.ts",
@@ -107,19 +107,19 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "43b2cf981e592a42d163a0e40a3241184d5ff10774d24f66ebf7797d071e0875"
+      "upstreamSha256": "af19177e480150b97d6a035eab8c0d620e8becbcaa836dce21480fac23f65e67"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
-      "upstreamSha256": "fb7571bca93f89cd587bf0c07d0f5362783b97d84130c087e8d0205d08790c86"
+      "upstreamSha256": "30e33874d280cf5a592773c227b3b154c7c17a0e722beb279833565c1bb4ec7e"
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "90f315463b120f0573c4b0da16716fa6c43d490115a9ac0609163d99e5012dca"
+      "upstreamSha256": "c4705bf6bca3636b77422226908520538876d2d3b50448a710afc328ca2e30b1"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
-      "upstreamSha256": "1385051afa2fce46955c274fdef0c2903084397cc805394b37f04b99df571981"
+      "upstreamSha256": "97912b7d617ccb61ab3a0144668d1b294bde1f6927e7d79923c4c8327aba283a"
     },
     "apps/desktop/scripts/dmg-art.ts": {
       "file": "override/apps/desktop/scripts/dmg-art.ts",
@@ -135,7 +135,7 @@
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
-      "upstreamSha256": "048b4f4123acff33dbb8a6ff01f4b4383f285f5cc0f6e6dea32cc6f49d429fb4"
+      "upstreamSha256": "0c9f7a9f33f162235ac1ef8e05d4ef28c6537a506a54f2b9c9377439b46e3fa7"
     },
     "docs/design/desktop/wall.ts": {
       "file": "override/docs/design/desktop/wall.ts",
@@ -456,8 +456,8 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the desktop's row, no switch",
       "file": "apps/desktop/src/windows/InternetRow.tsx",
-      "replace": "import type { ComputerDevice } from \"@agenteschat/client\";\nimport { Icon } from \"@agenteschat/ui\";\nimport { useEffect, useState } from \"react\";\nimport { useTranslation } from \"react-i18next\";\nimport { useHost } from \"../app\";\nimport { siteApi } from \"../control/devices\";\nimport { PrefRow } from \"../ui/settings\";\n\n/**\n * \"Agents use this computer's internet\" (ADR 0237): this build lends none (its runner answers every `egress.dial`\n * with `no_slot`, `@agenteschat/adapters`), so the row has no switch and one line says so (`devices.shareInternetJoin`, `@agenteschat/i18n`).\n * Nothing in a workspace without its own computer (`shareInternet` null).\n */\nexport function InternetRow({\n  computer,\n}: {\n  server: string;\n  orgId: string;\n  computer: ComputerDevice;\n  onChanged?: () => Promise<void> | void;\n}) {\n  const { t } = useTranslation();\n  if (!computer.shareInternet) return null;\n  return (\n    <PrefRow\n      lead={\n        <span className=\"dk-logo\">\n          <Icon name=\"globe\" size={16} />\n        </span>\n      }\n      desc={t(\"devices.shareInternetJoin\")}\n    />\n  );\n}\n\n$1",
-      "pattern": "import type \\{ ComputerDevice \\}[\\s\\S]*?\\n\\}\\n\\n(/\\*\\* The row for a computer paired a moment ago)"
+      "replace": "import type { ComputerDevice } from \"@agenteschat/client\";\nimport { SettingRow } from \"@agenteschat/ui\";\nimport { useTranslation } from \"react-i18next\";\n\n/**\n * \"Agents use this computer's internet\" (ADR 0237): this build lends none (its runner answers every `egress.dial`\n * with `no_slot`, `@agenteschat/adapters`), so the row has no switch and one line says so (`devices.shareInternetJoin`,\n * `@agenteschat/i18n`). Nothing where nothing borrows (`shareInternet` null).\n */\nexport function InternetRow({\n  computer,\n}: {\n  server: string;\n  orgId: string;\n  computer: ComputerDevice;\n  onChanged?: () => Promise<void> | void;\n}) {\n  const { t } = useTranslation();\n  if (!computer.shareInternet) return null;\n  return <SettingRow title={t(\"devices.shareInternetJoin\")} />;\n}\n",
+      "pattern": "import type \\{ ComputerDevice \\}[\\s\\S]*\\n\\}\\n$"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page imports",
@@ -486,7 +486,7 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page, one line and no switch",
       "file": "apps/web/src/components/devices/DevicePage.tsx",
-      "find": "          {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n          {internet && (d.mayManage || internet.on) && (\n            <SettingRow\n              id=\"dv-pc-internet\"\n              title={t(\"devices.shareInternet\")}\n              hint={shareInternetHint(t, auth.data)}\n              status={shareInternetText(t, d, lending)}\n            >\n              {mayPick ? (\n                <>\n                  <Button size=\"sm\" onClick={() => save({ id: d.id, shareInternet: true })}>\n                    {t(\"devices.shareInternetPick\")}\n                  </Button>\n                  <Switch\n                    id=\"dv-pc-internet-switch\"\n                    aria-label={t(\"devices.shareInternet\")}\n                    checked\n                    onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                  />\n                </>\n              ) : (\n                <Switch\n                  id=\"dv-pc-internet-switch\"\n                  checked={internet.on}\n                  disabled={!d.mayManage || (!owner && !internet.on)}\n                  onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                />\n              )}\n            </SettingRow>\n          )}\n          {/* Under the switch while it lends: nothing of the agents' goes their usual way, AI calls included. Its\n              owner's to turn on, as the switch is; an admin may only turn it off. */}\n          {internet?.on && internet.only !== undefined && (d.mayManage || internet.only) && (\n            <SettingRow\n              id=\"dv-pc-internet-only\"\n              nested\n              title={t(\"devices.shareInternetOnly\")}\n              hint={t(\"devices.shareInternetOnlyHint\")}\n            >\n              <Switch\n                id=\"dv-pc-internet-only-switch\"\n                checked={internet.only}\n                disabled={!d.mayManage || (!owner && !internet.only)}\n                onCheckedChange={(on) => save({ id: d.id, internetOnly: on })}\n              />\n            </SettingRow>\n          )}\n",
+      "find": "          {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n          {internet && (d.mayManage || internet.on) && (\n            <SettingRow\n              id=\"dv-pc-internet\"\n              title={t(\"devices.shareInternet\")}\n              hint={shareInternetHint(t, auth.data)}\n              status={shareInternetText(t, d, lending)}\n            >\n              {mayPick ? (\n                <>\n                  <Button size=\"sm\" onClick={() => save({ id: d.id, shareInternet: true })}>\n                    {t(\"devices.shareInternetPick\")}\n                  </Button>\n                  <Switch\n                    id=\"dv-pc-internet-switch\"\n                    aria-label={t(\"devices.shareInternet\")}\n                    checked\n                    onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                  />\n                </>\n              ) : (\n                <Switch\n                  id=\"dv-pc-internet-switch\"\n                  checked={internet.on}\n                  disabled={!d.mayManage || (!owner && !internet.on)}\n                  onCheckedChange={(on) => save({ id: d.id, shareInternet: on })}\n                />\n              )}\n            </SettingRow>\n          )}\n          {/* Under the switch while it lends: nothing of the agents' goes their usual way, AI calls included. Its\n              owner's to turn on, as the switch is; an admin may only turn it off. */}\n          {internet?.on && internet.only !== undefined && (d.mayManage || internet.only) && (\n            <SettingRow\n              id=\"dv-pc-internet-only\"\n              nested\n              title={t(\"devices.shareInternetOnly\")}\n              hint={t(\"devices.shareInternetOnlyHint\")}\n              // Online and carrying nothing: the agents have no internet, and this switch is the way out.\n              status={internet.only && internet.stalled ? t(\"machines.egress.lenderStalled\") : undefined}\n            >\n              <Switch\n                id=\"dv-pc-internet-only-switch\"\n                checked={internet.only}\n                disabled={!d.mayManage || (!owner && !internet.only)}\n                onCheckedChange={(on) => save({ id: d.id, internetOnly: on })}\n              />\n            </SettingRow>\n          )}\n",
       "replace": "          {/* This build lends no internet (ADR 0237: its runner refuses every egress.dial): one line, no switch. */}\n          {internet && <SettingRow id=\"dv-pc-internet\" title={t(\"devices.shareInternetJoin\")} />}\n"
     },
     {
@@ -510,7 +510,7 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page, one line and no switch",
       "file": "apps/mobile/src/features/devices/ComputerSection.tsx",
-      "find": "            {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n            {d.shareInternet && (d.mayManage || sharing) ? (\n              <GroupedRow\n                label={t(\"mobile.settings.machine.lendInternet\")}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"mobile.settings.machine.lendInternet\") }),\n                  text: shareInternetHint(t, auth.data),\n                }}\n                status={shareInternetText(t, d, lending) ?? undefined}\n                toggle={sharing}\n                disabled={!d.mayManage || (!mine && !sharing)}\n                onPress={() => share.mutate(!sharing, { onError: shareFailed })}\n                {...(mayPick\n                  ? {\n                      below: (\n                        <Button\n                          size=\"sm\"\n                          variant=\"secondary\"\n                          label={t(\"devices.shareInternetPick\")}\n                          onPress={() => share.mutate(true, { onError: shareFailed })}\n                        />\n                      ),\n                    }\n                  : {})}\n              />\n            ) : null}\n            {/* Under the switch while it lends: nothing goes the usual way, AI included. Its owner's to turn on. */}\n            {sharing && d.shareInternet?.only !== undefined && (d.mayManage || onlyLent) ? (\n              <GroupedRow\n                depth={1}\n                label={t(\"mobile.settings.machine.lendOnly\")}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"mobile.settings.machine.lendOnly\") }),\n                  text: t(\"devices.shareInternetOnlyHint\"),\n                }}\n                toggle={onlyLent}\n                disabled={!d.mayManage || (!mine && !onlyLent)}\n                onPress={() => shareOnly.mutate(!onlyLent, { onError: shareFailed })}\n              />\n            ) : null}\n",
+      "find": "            {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}\n            {d.shareInternet && (d.mayManage || sharing) ? (\n              <GroupedRow\n                label={t(\"mobile.settings.machine.lendInternet\")}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"mobile.settings.machine.lendInternet\") }),\n                  text: shareInternetHint(t, auth.data),\n                }}\n                status={shareInternetText(t, d, lending) ?? undefined}\n                toggle={sharing}\n                disabled={!d.mayManage || (!mine && !sharing)}\n                onPress={() => share.mutate(!sharing, { onError: shareFailed })}\n                {...(mayPick\n                  ? {\n                      below: (\n                        <Button\n                          size=\"sm\"\n                          variant=\"secondary\"\n                          label={t(\"devices.shareInternetPick\")}\n                          onPress={() => share.mutate(true, { onError: shareFailed })}\n                        />\n                      ),\n                    }\n                  : {})}\n              />\n            ) : null}\n            {/* Under the switch while it lends: nothing goes the usual way, AI included. Its owner's to turn on. */}\n            {sharing && d.shareInternet?.only !== undefined && (d.mayManage || onlyLent) ? (\n              <GroupedRow\n                depth={1}\n                label={t(\"mobile.settings.machine.lendOnly\")}\n                hint={{\n                  name: t(\"common.about\", { label: t(\"mobile.settings.machine.lendOnly\") }),\n                  text: t(\"devices.shareInternetOnlyHint\"),\n                }}\n                toggle={onlyLent}\n                disabled={!d.mayManage || (!mine && !onlyLent)}\n                // Online and carrying nothing: the agents have no internet, and this switch is the way out.\n                {...(onlyLent && d.shareInternet?.stalled ? { status: t(\"machines.egress.lenderStalled\") } : {})}\n                onPress={() => shareOnly.mutate(!onlyLent, { onError: shareFailed })}\n              />\n            ) : null}\n",
       "replace": "            {/* This build lends no internet (ADR 0237: its runner refuses every egress.dial): one line, no switch. */}\n            {d.shareInternet ? <GroupedRow label={t(\"devices.shareInternetJoin\")} labelLines={3} /> : null}\n"
     },
     {
@@ -882,7 +882,7 @@
       "file": "apps/mobile/src/agent/AgentAvatar.tsx",
       "find": "          borderRadius: radius ?? size * 0.3,",
       "replace": "          borderRadius: radius ?? size / 2,",
-      "count": 1
+      "count": 2
     },
     {
       "why": "agent look: up to 24 pt only the head, no tile (the phone)",
