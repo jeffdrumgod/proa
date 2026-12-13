@@ -453,12 +453,6 @@ if (brand.scheme) {
           : // No default server: the app asks for one on its first screen (local/mobile-ask-server), unless the build sets one.
             'const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "";',
       },
-      {
-        rule: "mobile: default server (EAS)",
-        file: "apps/mobile/eas.json",
-        find: /"env": \{\s*"EXPO_PUBLIC_API_URL": "https:\/\/app\.agentes\.chat"\s*\}/,
-        replace: `"env": { "EXPO_PUBLIC_API_URL": ${JSON.stringify(d.defaultServer ?? "")} }`,
-      },
     );
     if (d.updater === "off")
       pending.push("distribution: desktop automatic updates disabled (new version = download from downloadUrl)");

@@ -104,7 +104,6 @@
     "packages/ui/src/components/JourneyScene.tsx",
     "apps/web/src/pages/onboarding.css",
     "packages/ui/src/sky/team.ts",
-    "packages/ui/src/sky/selection.ts",
     "packages/ui/src/sky/workspace.ts",
     "apps/server/runner/assets/start/start.css.txt",
     "apps/mobile/src/features/launch/LaunchSplash.tsx",
