@@ -41,6 +41,10 @@
       "file": "override/packages/ui/test/watch-accessories.override-test.ts",
       "upstreamSha256": "7e4bea2deacda50ae89b62fd485fcde21d85358213850d5329c78ae986c6cd28"
     },
+    "packages/ui/test/avatar-ground.test.ts": {
+      "file": "override/packages/ui/test/avatar-ground.override-test.ts",
+      "upstreamSha256": "fa783c1c198ca3359286457d731930a6df18920df48850bcc704f1f9e4afc5dc"
+    },
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
       "upstreamSha256": "0818f320e94276c4dc5a8ae8c91ca4009cbf562a4940e5606971ea0c2e716c4f"
@@ -226,6 +230,8 @@
     "PROBLEM_REPORT_URL": "off"
   },
   "patches": [
+    {"why": "theme: a field's edge keeps 3:1 on the teal dark surfaces (raised-2 is lighter than upstream's gray)", "file": "packages/ui/src/styles/components.css", "find": "  --field-line: rgba(255, 255, 255, 0.38);", "replace": "  --field-line: rgba(255, 255, 255, 0.46);", "count": 1},
+    {"why": "theme: a hover over a tray stays a visible step on the teal dark surfaces", "file": "packages/ui/src/styles/components.css", "find": "  --tray-hover: color-mix(in srgb, var(--ink) 19%, transparent);", "replace": "  --tray-hover: color-mix(in srgb, var(--ink) 21%, transparent);", "count": 1},
     {
       "why": "first run: no hosted cloud of our own: the team's server is how one starts (in place of the cloud's sign-in)",
       "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
