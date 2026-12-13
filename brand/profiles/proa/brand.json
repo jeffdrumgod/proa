@@ -230,6 +230,7 @@
     "PROBLEM_REPORT_URL": "off"
   },
   "patches": [
+    {"why": "theme: the phone's dark field edge (Material 3's Outline) in the teal of --line-strong, 3:1 on the teal grounds", "file": "apps/mobile/src/ui/palette.ts", "find": "      outline: \"#7c7c80\",", "replace": "      outline: \"#809c9e\",", "count": 1},
     {"why": "theme: a field's edge keeps 3:1 on the teal dark surfaces (raised-2 is lighter than upstream's gray)", "file": "packages/ui/src/styles/components.css", "find": "  --field-line: rgba(255, 255, 255, 0.38);", "replace": "  --field-line: rgba(255, 255, 255, 0.46);", "count": 1},
     {"why": "theme: a hover over a tray stays a visible step on the teal dark surfaces", "file": "packages/ui/src/styles/components.css", "find": "  --tray-hover: color-mix(in srgb, var(--ink) 19%, transparent);", "replace": "  --tray-hover: color-mix(in srgb, var(--ink) 21%, transparent);", "count": 1},
     {
