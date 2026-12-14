@@ -79,7 +79,7 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "653489d8fbfb6d6b40ea5805f3987c7c080edcc67685bbbc4a62eb5e9d59a6a6"
+      "upstreamSha256": "abe065c67e55693412c3a257ab2b7186d5cdc912dcc3cc2a09acc138e2f94693"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
@@ -119,7 +119,7 @@
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "c4705bf6bca3636b77422226908520538876d2d3b50448a710afc328ca2e30b1"
+      "upstreamSha256": "6310e2f495c7b70b3d3bc25559cbad1dd1368d5f9756739d230968e78e88d1de"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
