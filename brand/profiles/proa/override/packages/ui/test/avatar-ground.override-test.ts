@@ -43,6 +43,8 @@ describe("an agent standing on its own ground", () => {
   test("whatever it wears, on either ground, the live loop draws it", () => {
     for (const ground of ["light", "dark"] as const)
       for (const state of ["idle", "sleeping"] as const)
-        expect(inks({ accessory: "headset", ground, state }, ground === "dark" ? "light" : "dark").size).toBeGreaterThan(0);
+        expect(
+          inks({ accessory: "headset", ground, state }, ground === "dark" ? "light" : "dark").size,
+        ).toBeGreaterThan(0);
   });
 });
