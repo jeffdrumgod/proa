@@ -124,11 +124,14 @@ export const CLEAR_PX = 12;
 
 /* ---------- shared state: pointer, theme, motion, one loop ---------- */
 
-const pointer = { x: 0, y: 0 };
+const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+/** Where the pointer is (viewport pixels) and when it last moved (`clock`). */
+const pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
 let pointerUsers = 0;
 const onPointer = (e: PointerEvent) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
+  pointer.at = clock();
 };
 function trackPointer(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -366,7 +369,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       tones = list.map((tone, i) => (o.seeThrough && i === 0 ? 0 : pixelOf(tone)));
     }
     const levels = tones.length - 1;
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const now = clock();
     const refreshBoxes = boxesAt < 0 || sky.dirty || now - boxesAt >= BOX_CACHE_MS;
     if (refreshBoxes || !cachedHostRect) {
       cachedHostRect = host.getBoundingClientRect();
@@ -502,7 +505,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
         skip,
       );
     }
-    o.after?.({ buf, w, h, t, tones, still });
+    if (o.after) {
+      const at = { x: (pointer.x - r.left) / px, y: (pointer.y - r.top) / px, idle: (now - pointer.at) / 1000 };
+      o.after({ buf, w, h, t, tones, still, pointer: at });
+    }
     ctx?.putImageData(img, 0, 0);
   }
 
@@ -512,7 +518,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     wanted: () => visible && (!isStill() || sky.dirty),
     step(dt) {
       if (!visible || !canvas.isConnected) return;
-      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const now = clock();
       if (boxesAt < 0 || sky.dirty || now - boxesAt >= BOX_CACHE_MS) {
         cachedShown = canvas.offsetParent !== null;
       }

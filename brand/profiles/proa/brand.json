@@ -79,11 +79,11 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "abe065c67e55693412c3a257ab2b7186d5cdc912dcc3cc2a09acc138e2f94693"
+      "upstreamSha256": "0fa48b965aff96a97a1df84d9d90f1c8cde5639f311ddeaef2cdba1339eea8f0"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "7e0e70700b50879da6d72c6efa24a69b3c4f16154e3cf20962e141801ba60c1c"
+      "upstreamSha256": "9120a196d5d506e23fc63388312a2b9a97fbe97d919aeef7f86003bf56b43b2a"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -91,7 +91,7 @@
     },
     "packages/ui/test/media.test.tsx": {
       "file": "override/packages/ui/test/media.override-test.tsx",
-      "upstreamSha256": "f8ab4c9f5aa4711c6a139e63f9c57c8ad836e0b21a4790ad37c3e45163565b6d"
+      "upstreamSha256": "bdceaf2205f1f2c25dcc6c74d10110a3023d3888db264d1c421b898580f0d69e"
     },
     "packages/ui/test/dither.test.tsx": {
       "file": "override/packages/ui/test/dither.override-test.tsx",
@@ -103,7 +103,7 @@
     },
     "packages/ui/src/sky/math.ts": {
       "file": "override/packages/ui/src/sky/math.ts",
-      "upstreamSha256": "e9dca64bfec367a6d7a2cc1a657800ee21f09c063d72e78a60fad715d2197ac3"
+      "upstreamSha256": "96f3064301478c80714c0df770a1a22f0040f108f897e09abcba613464a8c8e8"
     },
     "apps/desktop/scripts/pixel-art.ts": {
       "file": "override/apps/desktop/scripts/pixel-art.ts",
@@ -111,7 +111,7 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "af19177e480150b97d6a035eab8c0d620e8becbcaa836dce21480fac23f65e67"
+      "upstreamSha256": "1b70662d0a6bac100bbc1dc868b6fbc23e764ac6c604d84ce31f393f4d8d14b5"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
@@ -119,7 +119,7 @@
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "6310e2f495c7b70b3d3bc25559cbad1dd1368d5f9756739d230968e78e88d1de"
+      "upstreamSha256": "b0c6b36eca498e0e3bbf5dc27e92cbc4212ea894c117be1dd90df423ec576b92"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
@@ -135,11 +135,11 @@
     },
     "apps/web/src/components/AuthLayout.tsx": {
       "file": "override/apps/web/src/components/AuthLayout.tsx",
-      "upstreamSha256": "f9a794ffb3ca8dde42084fc7603de90cd096fe7e446b8eed246dc867908029a3"
+      "upstreamSha256": "8309c484abdb39cfbc3bfe8947f6794479557811992959b85404cf29ed99c542"
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
-      "upstreamSha256": "0c9f7a9f33f162235ac1ef8e05d4ef28c6537a506a54f2b9c9377439b46e3fa7"
+      "upstreamSha256": "49167437549e35e3b73c9acaa6f7583fc7eacbb6da63ca671fdd33de56c52d7b"
     },
     "docs/design/desktop/wall.ts": {
       "file": "override/docs/design/desktop/wall.ts",
@@ -238,13 +238,6 @@
       "count": 1
     },
     {
-      "why": "theme: a field's edge keeps 3:1 on the teal dark surfaces (raised-2 is lighter than upstream's gray)",
-      "file": "packages/ui/src/styles/components.css",
-      "find": "  --field-line: rgba(255, 255, 255, 0.38);",
-      "replace": "  --field-line: rgba(255, 255, 255, 0.46);",
-      "count": 1
-    },
-    {
       "why": "theme: a hover over a tray stays a visible step on the teal dark surfaces",
       "file": "packages/ui/src/styles/components.css",
       "find": "  --tray-hover: color-mix(in srgb, var(--ink) 19%, transparent);",
@@ -272,7 +265,7 @@
     {
       "why": "first run: the team's server is the first way, not one of the others",
       "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
-      "find": "              {\n                value: \"company\",\n                leading: <Icon name=\"globe\" size={20} />,\n                title: t(\"desktop.first.welcome.company\"),\n                description: t(\"desktop.first.welcome.companyText\"),\n                onSelect: onCompany,\n              },\n",
+      "find": "              {\n                value: \"company\",\n                leading: <Icon name=\"globe\" size={20} />,\n                title: t(\"desktop.first.welcome.company\"),\n                onSelect: onCompany,\n              },\n",
       "replace": ""
     },
     {
@@ -284,8 +277,112 @@
     {
       "why": "first run: the other ways only where there is one (running it here), its end",
       "file": "apps/desktop/src/layer/first-run/Welcome.tsx",
-      "find": "            ]}\n          />\n          <p className=\"dk-first__foot\">\n            {t(\"desktop.first.welcome.install\")}",
-      "replace": "            ]}\n          />}\n          <p className=\"dk-first__foot\">\n            {t(\"desktop.first.welcome.install\")}"
+      "find": "            ]}\n          />\n          {onLeave && (",
+      "replace": "            ]}\n          />}\n          {onLeave && ("
+    },
+    {
+      "why": "home widgets (ADR 0307): a widget's tap opens the Proa app (its scheme), not the upstream's",
+      "files": [
+        "apps/mobile/widgets/DashboardWidget.swift",
+        "apps/mobile/modules/home-widgets/android/src/main/java/chat/agentes/homewidgets/HomeWidgetProvider.kt",
+        "apps/mobile/modules/home-widgets/android/src/main/java/chat/agentes/homewidgets/HomeWidgetsModule.kt"
+      ],
+      "pattern": "\"agenteschat://",
+      "replace": "\"proa://"
+    },
+    {
+      "why": "home widgets: the iOS widget's empty state names the product",
+      "file": "apps/mobile/widgets/DashboardWidget.swift",
+      "find": "Text(verbatim: \"agentes.chat\")",
+      "replace": "Text(verbatim: \"Proa\")",
+      "count": 1
+    },
+    {
+      "why": "home widgets: the Android widget's empty state names the product",
+      "file": "apps/mobile/modules/home-widgets/android/src/main/res/values/home_widget.xml",
+      "find": "<string name=\"home_widget_brand\" translatable=\"false\">agentes.chat</string>",
+      "replace": "<string name=\"home_widget_brand\" translatable=\"false\">Proa</string>",
+      "count": 1
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the Android widget (Turkish: its suffix)",
+      "file": "apps/mobile/modules/home-widgets/android/src/main/res/values-tr/home_widget.xml",
+      "find": ">agentes’te bir",
+      "replace": ">Proa’da bir",
+      "count": 1
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the Android widget (Portuguese: a Proa)",
+      "file": "apps/mobile/modules/home-widgets/android/src/main/res/values-pt-rBR/home_widget.xml",
+      "find": "Abra um widget no agentes",
+      "replace": "Abra um widget na Proa",
+      "count": 1
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the Android widget",
+      "files": [
+        "apps/mobile/modules/home-widgets/android/src/main/res/values/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-de/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-es/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-fr/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-in/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-it/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-ja/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-ko/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-nl/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-pl/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-ru/home_widget.xml",
+        "apps/mobile/modules/home-widgets/android/src/main/res/values-b+zh+Hans/home_widget.xml"
+      ],
+      "pattern": "(<string name=\"home_widget_empty\">[^<]*?)(?<![\\w./@-])agentes(?![\\w./@:-])",
+      "replace": "$1Proa"
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the iOS widget's words (Turkish: its suffix)",
+      "file": "apps/mobile/assets/locales/tr.json",
+      "find": ": \"agentes’te bir",
+      "replace": ": \"Proa’da bir",
+      "count": 1
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the iOS widget's words (Portuguese: a Proa)",
+      "file": "apps/mobile/assets/locales/pt-BR.json",
+      "find": ": \"Abra um widget no agentes",
+      "replace": ": \"Abra um widget na Proa",
+      "count": 1
+    },
+    {
+      "why": "home widgets: \"Open a widget in Proa\", the iOS widget's words (values only: the English key is what the widget looks up)",
+      "files": [
+        "apps/mobile/assets/locales/en.json",
+        "apps/mobile/assets/locales/de.json",
+        "apps/mobile/assets/locales/es.json",
+        "apps/mobile/assets/locales/fr.json",
+        "apps/mobile/assets/locales/id.json",
+        "apps/mobile/assets/locales/it.json",
+        "apps/mobile/assets/locales/ja.json",
+        "apps/mobile/assets/locales/ko.json",
+        "apps/mobile/assets/locales/nl.json",
+        "apps/mobile/assets/locales/pl.json",
+        "apps/mobile/assets/locales/ru.json",
+        "apps/mobile/assets/locales/zh-Hans.json"
+      ],
+      "pattern": "(\"Open a widget in agentes and add it to your Home Screen.\": \"[^\"\\n]*?)(?<![\\w./@-])agentes(?![\\w./@:-])",
+      "replace": "$1Proa"
+    },
+    {
+      "why": "home widgets: where to find the Proa app's widget, Portuguese",
+      "file": "apps/mobile/src/features/i18n/keys.pt-BR.ts",
+      "pattern": "(Busque|procure) agentes e",
+      "replace": "$1 Proa e",
+      "count": 2
+    },
+    {
+      "why": "home widgets: where to find the Proa app's widget, Spanish",
+      "file": "apps/mobile/src/features/i18n/locales/es.json",
+      "pattern": "(Busca|busca) agentes y",
+      "replace": "$1 Proa y",
+      "count": 2
     },
     {
       "why": "server address examples use the product's name",
