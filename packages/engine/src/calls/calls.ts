@@ -1,7 +1,8 @@
 import type { PubSub, VoiceService, VoiceServiceConfig } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { isFeminineName } from "@agenteschat/i18n/format";
 import { audienceError, canTalkTo, speakerOf } from "../audience";
-import { addChannelMember, postRefusal, readableChannelIds, requireChannelAccess } from "../channels";
+import { addChannelMember, postRefusal, readableChannelIds, readsOrMayJoin, requireChannelAccess } from "../channels";
 import { dmPeople, noDmRefusal } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent, publishListChanged, publishUserEvent } from "../events";
@@ -11,7 +12,8 @@ import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
 import { isRightHand } from "../right-hand";
 import { closedRefusal, standingRefusal } from "../standing";
-import type { CallEndReason, CallJoin, CallKind, CallParticipantView, CallView } from "./types";
+import { openCallRecap } from "./recap";
+import type { CallEndReason, CallJoin, CallKind, CallParticipantView, CallPresence, CallView } from "./types";
 
 const { calls, callParticipants, channels, agents, users } = schema;
 
@@ -30,6 +32,11 @@ export const IDLE_END_MS = 5 * 60_000;
 export const STALE_END_MS = 30 * 60_000;
 /** The sweep leaves a call with nobody in it this long: its starter is still being added (leaving ends it at once). */
 const EMPTY_GRACE_MS = 30_000;
+/**
+ * A call whose last person dropped (the voice service saw them go, they never pressed Leave) stays live this long, so
+ * their app can rejoin it. Mirrors `RECONNECT_LIMIT_MS` in `packages/client/src/lib/call-reconnect.ts`.
+ */
+export const REJOIN_GRACE_MS = 120_000;
 const CONFIG_TTL_MS = 60_000;
 
 export interface CallsDeps {
@@ -356,15 +363,18 @@ export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, 
   await personLeft(deps, call, userId);
 }
 
-/** A person left (their app, or the voice service saw them go): the call ends with its last person. */
-export async function personLeft(deps: CallsDeps, call: CallRow, userId: string) {
+/**
+ * A person left (their app, or the voice service saw them go): the call ends with its last person, unless they only
+ * dropped; then the sweep ends it once `REJOIN_GRACE_MS` passes with nobody back.
+ */
+export async function personLeft(deps: CallsDeps, call: CallRow, userId: string, how: "left" | "dropped" = "left") {
   await deps.db
     .update(callParticipants)
     .set({ state: "left", leftAt: nowOf(deps), updatedAt: nowOf(deps) })
     .where(
       and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId), eq(callParticipants.state, "in")),
     );
-  if ((await peopleIn(deps.db, call.id)) === 0) await endCall(deps, call.id, "empty");
+  if (how === "left" && (await peopleIn(deps.db, call.id)) === 0) await endCall(deps, call.id, "empty");
   else await publishCall(deps, call, "call.updated");
 }
 
@@ -531,6 +541,8 @@ async function bringAgent(
       name: agent.name,
       role: agent.role,
       voiceId: agent.voiceId,
+      voiceSource: agent.voiceSource ?? "auto",
+      voiceHint: isFeminineName(agent.name) ? "feminine" : "masculine",
       takenVoiceIds: taken.flatMap((t) => (t.voiceId ? [t.voiceId] : [])),
       look: agent.callLook,
       locale,
@@ -540,11 +552,18 @@ async function bringAgent(
       await agentLeft(db, call.id, agentId, nowOf(deps));
       throw error;
     });
-  if (!agent.voiceId && answer.voiceId) {
+  // A first voice, or an automatic one the service picked again; a person's choice stays.
+  if (answer.voiceId && answer.voiceId !== agent.voiceId && agent.voiceSource !== "chosen") {
     await db
       .update(agents)
-      .set({ voiceId: answer.voiceId })
-      .where(and(eq(agents.id, agentId), isNull(agents.voiceId)));
+      .set({ voiceId: answer.voiceId, voiceSource: "auto" })
+      .where(
+        and(
+          eq(agents.id, agentId),
+          agent.voiceId ? eq(agents.voiceId, agent.voiceId) : isNull(agents.voiceId),
+          sql`${agents.voiceSource} is distinct from 'chosen'`,
+        ),
+      );
   }
   await db
     .update(callParticipants)
@@ -636,6 +655,8 @@ export async function endCall(
   });
   if (!ended) return false;
   deps.wake?.();
+  // The recap's card shows at once, "writing", before the room closes and its last words come in.
+  if (ended.call.hadAgent) await openCallRecap(deps, callId).catch(() => null);
   await deps.voice.endCall(ended.call.orgId, callId).catch(() => "gone");
   for (const m of ended.missed) {
     if (!m.userId) continue;
@@ -666,9 +687,40 @@ export async function liveCalls(deps: Pick<CallsDeps, "db">, userId: string, org
 }
 
 /**
- * The idle end's backstop (`call.sweep`, every minute): one query over live calls. A call ends with nobody in it, with
- * one person silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the voice service has no
- * room for it. Two or more people stay connected in silence.
+ * Who is in a live call now, for the "In a call" line on member rows and profile cards. `channelId` names the call
+ * only when it is a channel this person reads or may join: a DM, or a private channel they aren't in, is never named.
+ */
+export async function callPresence(
+  deps: Pick<CallsDeps, "db">,
+  userId: string,
+  orgId: string,
+): Promise<CallPresence[]> {
+  const rows = await deps.db
+    .select({
+      channelId: calls.channelId,
+      kind: channels.kind,
+      who: callParticipants.kind,
+      userId: callParticipants.userId,
+      agentId: callParticipants.agentId,
+    })
+    .from(callParticipants)
+    .innerJoin(calls, eq(calls.id, callParticipants.callId))
+    .innerJoin(channels, eq(channels.id, calls.channelId))
+    .where(and(eq(calls.orgId, orgId), eq(calls.state, "live"), inArray(callParticipants.state, ["in", "joining"])));
+  if (rows.length === 0) return [];
+  const named = rows.filter((r) => r.kind === "channel").map((r) => r.channelId);
+  const readable = named.length > 0 ? await readsOrMayJoin(deps.db, orgId, userId, named) : new Set<string>();
+  return rows.flatMap((r) => {
+    const id = r.who === "person" ? r.userId : r.agentId;
+    if (!id) return [];
+    return [{ kind: r.who, id, channelId: r.kind === "channel" && readable.has(r.channelId) ? r.channelId : null }];
+  });
+}
+
+/**
+ * The idle end's backstop (`call.sweep`, every minute): one query over live calls. A call ends with nobody in it (and
+ * `REJOIN_GRACE_MS` past its last person's drop), with one person silent past `IDLE_END_MS`, and when nothing was heard
+ * past `STALE_END_MS` and the voice service has no room for it. Two or more people stay connected in silence.
  */
 export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const now = nowOf(deps).getTime();
@@ -679,6 +731,8 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
       lastActivityAt: calls.lastActivityAt,
       people: sql<number>`(select count(*)::int from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.state = 'in')`,
+      lastLeftAt: sql<string | null>`(select max(p.left_at) from call_participants p
+        where p.call_id = calls.id and p.kind = 'person')`,
     })
     .from(calls)
     .where(eq(calls.state, "live"));
@@ -687,7 +741,8 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
     const people = Number(row.people);
     const quietMs = now - row.lastActivityAt.getTime();
     let reason: CallEndReason | null = null;
-    if (people === 0 && quietMs > EMPTY_GRACE_MS) reason = "empty";
+    const goneMs = row.lastLeftAt ? now - new Date(row.lastLeftAt).getTime() : Number.POSITIVE_INFINITY;
+    if (people === 0 && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
     else if (people === 1 && quietMs > IDLE_END_MS) reason = "idle";
     else if (quietMs > STALE_END_MS && !(await deps.voice.hasCall(row.orgId, row.id).catch(() => true))) {
       reason = "stale";

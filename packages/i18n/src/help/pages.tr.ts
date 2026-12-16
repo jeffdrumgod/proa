@@ -290,7 +290,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Aşağıdaki metni `SKILL.md` dosyasına kopyalayın. Yalnızca o dosyayı `create-agent-package.zip` olarak sıkıştırın. **Beceriler › Yeni bir şey öğret › .zip dosyası** (web) veya **Beceriler › Beceri yükle › .zip yükle** (telefon) bölümünde ZIP’i seçin, beceriyi yükleyin ve kullanacak ajanı seçin.",
     ask: "Örneğin “İki video ajanı için kurgu panosu, wiki rehberi ve yalnızca senaristin Notion erişimi olan bir .agentes paketi oluştur” deyin.",
     description:
-      "Lodi için ajanlar, beceriler, wiki, pano, rutinler ve MCP istekleri içeren .agentes paketleri oluştururken, denetlerken veya düzeltirken kullan.",
+      "Lodi için ajanlar, beceriler, wiki, pano, rutinler, MCP istekleri ve eklentiler içeren .agentes paketleri oluştururken, denetlerken veya düzeltirken kullan.",
     plan: "Her ajanın rolünü ve çıktısını, saat dilimini ve hangi uygulamaya kimin ihtiyacı olduğunu netleştir. Yalnızca bu ekibe ait dosyaları kullan.",
     optional:
       "Becerideki örnek isteğe bağlı alanları gösterir. İstenmeyenleri çıkar. En fazla 40 beceri, 100 sayfa, 40 sütun, 100 görev ve 20 rutin ekle. stage için todo, in_progress, in_review, done veya canceled kullan. HH:mm ve IANA saat dilimi seç. Her gün çalışması için weekdays alanını çıkar.",
@@ -311,6 +311,12 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
       "mcps içinde en fazla 10 bağlantı iste. agents alanında ajanları, why alanında amacı belirt. Katalog kimliği için connector, parametresiz herkese açık HTTPS adresi için url kullan. Anahtar, belirteç, parola, başlık veya komut ekleme.",
     signIn:
       "Yüklemeden sonra Lodi kartından **Bağla** seçeneğini seçip oturum açın. Anahtarı yalnızca bağlantı formuna girin. Yeni kişisel hesap belirtilen ajanlara okuma ve yazma izni verir. Mevcut hesap için **Erişimi incele** seçeneğini kullanın. Sonra geri dönebilirsiniz.",
+    plugins: "Eklenti isteyin",
+    pluginRule:
+      "plugins içinde her biri tek bir ajan için en fazla 10 eklenti iste. plugin alanında kimliği (heygen, whatsapp, x-api, telegram, app-store-connect veya google-play), agent alanında ajanı, why alanında amacı belirt. Anahtar, hesap, telefon numarası veya komut ekleme.",
+    pluginInstall:
+      "Yüklemeden sonra Lodi kartında her eklentinin yanındaki **Kur** seçeneğini seçin ve adımları izleyin. Bir eklenti kurmak, ajanı için **Kod çalıştırma** ayarını açar.",
+    video: "Onaylanmış senaryoları avatarlı videolara dönüştürmek.",
     send: "Sıkıştırın ve Lodi’ye gönderin",
     archive:
       "team içeriğini, manifest.json kökte kalacak şekilde `team.agentes` olarak sıkıştırın. Bu kodu team klasörünün bulunduğu dizinde Python 3 ile de çalıştırabilirsiniz.",
@@ -448,7 +454,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "permissions",
         heading: "Bellek izin vermez",
         blocks: [
-          "Bellekteki hiçbir şey bir ajanın daha fazlasını yapmasına izin vermez. Neler yapabileceği **Araçlar ve erişim** bölümünde kalır.",
+          "Bellekteki hiçbir şey bir ajanın daha fazlasını yapmasına izin vermez. Neler yapabileceği **Uygulamalar** bölümünde kalır.",
         ],
       },
       {
@@ -476,14 +482,14 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Bir kez ya da her zaman",
         blocks: [
           "Onaylamak, değerleriyle birlikte tek bir işlemi kapsar. Ajan herhangi bir şeyi değiştirirse yeniden sorar.",
-          "**Her zaman onayla**, ajanın bu tür bir işlemi bundan sonra her değerle, sormadan yapmasına izin verir. Bir rutinin isteğinde **Bu rutinde her zaman** aynısını yalnızca o rutin için yapar. **Her zaman onayla**, kartın kendisinde değil, isteğin **⋯** menüsündedir. Yalnızca ajan **Yalnızca riskli olanlar** düzeyindeyken, merge ve deploy dahil sunulur, ama bir posta kutusundan gönderimler (sahibi karar verir), ajanın birinden istemeyi seçtiği istekler ve bir rutinin webhook'u gibi dışarıdan başlayan çalıştırmalar için hiç sunulmaz. **Bu rutinde her zaman** merge, deploy, geri alma ve benzerleri için sunulmaz. Geri almak için ajanın sayfasındaki **Araçlar ve erişim** bölümüne ya da rutinin ayarlarına gidin.",
+          "**Her zaman onayla**, ajanın bu tür bir işlemi bundan sonra her değerle, sormadan yapmasına izin verir. Bir rutinin isteğinde **Bu rutinde her zaman** aynısını yalnızca o rutin için yapar. **Her zaman onayla**, kartın kendisinde değil, isteğin **⋯** menüsündedir. Yalnızca ajan **Yalnızca riskli olanlar** düzeyindeyken, merge ve deploy dahil sunulur, ama bir posta kutusundan gönderimler (sahibi karar verir), ajanın birinden istemeyi seçtiği istekler ve bir rutinin webhook'u gibi dışarıdan başlayan çalıştırmalar için hiç sunulmaz. **Bu rutinde her zaman** merge, deploy, geri alma ve benzerleri için sunulmaz. Geri almak için ajanın sayfasındaki **Uygulamalar** bölümüne ya da rutinin ayarlarına gidin.",
         ],
       },
       {
         id: "tool-levels",
         heading: "Bağlı bir uygulamanın her aracı",
         blocks: [
-          "Adresiyle bağlanan bir uygulamanın her aracının kendi seviyesi vardır. Bunu **Ayarlar\u00a0›\u00a0Bağlayıcılar ve MCP'ler** içinde, o bağlantının araçlarında seçersiniz. Ajanın sayfasında **Araçlar ve erişim**, hangi uygulamaları ve araçları kullanabileceğini gösterir.",
+          "Adresiyle bağlanan bir uygulamanın her aracının kendi seviyesi vardır. Bunu **Ayarlar\u00a0›\u00a0Uygulamalar** içinde, o bağlantının araçlarında seçersiniz. Ajanın sayfasında **Uygulamalar**, hangi uygulamaları ve araçları kullanabileceğini gösterir.",
           {
             list: [
               "**Yalnızca bakar**: okur ve hiçbir şeyi değiştirmez. Hiç sormaz.",
@@ -954,7 +960,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Ayarlar › Bağlayıcılar ve MCP'ler › Entegrasyonlar** bölümünde **Uygulama bağla**'ya tıklayın, bir ad verin ve kanallarını seçin.",
+              "**Ayarlar › Uygulamalar › Entegrasyonlar** bölümünde **Uygulama bağla**'ya tıklayın, bir ad verin ve kanallarını seçin.",
               "İsterseniz bir webhook adresi ekleyin: kanallarındaki her ajan yanıtı [Standard Webhooks](https://www.standardwebhooks.com) ile imzalanarak oraya gönderilir.",
               "Tokeni ve webhook sırrını kopyalayın. Yalnızca bir kez gösterilirler.",
               "Dışarıdaki her konuşmanın ilk mesajını `thread_id` olmadan, gerisini onun `id` değerini `thread_id` yaparak paylaşın. O ileti dizisindeki yanıtları kişiye geri gönderin.",
@@ -1094,7 +1100,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ayarlar\u00a0›\u00a0Roller**: Her rol izin, kanal ve ajan ekler.",
               "**Ayarlar\u00a0›\u00a0Vault**: Ajanlarınızın parolaları, anahtarları ve kişileri. Parolaları asla görmezler.",
               "**Ayarlar\u00a0›\u00a0Ajanlar ve erişim**: Her ajanın neleri kullanabileceği: bağlayıcı başına bir düzey.",
-              "**Ayarlar\u00a0›\u00a0Bağlayıcılar ve MCP'ler**: Ekip için ya da yalnızca senin için bağlanan hizmetler ve MCP sunucuları.",
+              "**Ayarlar\u00a0›\u00a0Uygulamalar**: Ekip için ya da yalnızca senin için bağlanan hizmetler ve MCP sunucuları.",
               "**Ayarlar\u00a0›\u00a0Beceriler**: Ajanların ihtiyaç duyduklarında açtıkları Markdown talimatları.",
               "**Ayarlar\u00a0›\u00a0Depolama**: Çalışma alanının dosyalarının durduğu yer.",
               "**Ayarlar\u00a0›\u00a0Cihazlar**: Ajanların üzerinde çalıştığı bilgisayarlar, sunucular ve telefonlar.",
@@ -1119,7 +1125,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Birini davet etmek: çalışma alanı menüsünde **Kişileri davet et** ya da **Ayarlar\u00a0›\u00a0Davetler**.",
               "Ajanlara bir yapay zekâ vermek: **Ayarlar\u00a0›\u00a0Yapay zeka ve kullanım**, zaten ödediğiniz bir planla ya da bir API anahtarıyla ([yapay zekâ planları ve hesapları](/help/ai-plans)).",
-              "E-posta, takvim ya da GitHub gibi bir uygulama bağlamak: **Ayarlar\u00a0›\u00a0Bağlayıcılar ve MCP'ler**, sonra **Ayarlar\u00a0›\u00a0Ajanlar ve erişim** bölümünde hangi ajanların kullanacağını seçin.",
+              "E-posta, takvim ya da GitHub gibi bir uygulama bağlamak: **Ayarlar\u00a0›\u00a0Uygulamalar**, sonra **Ayarlar\u00a0›\u00a0Ajanlar ve erişim** bölümünde hangi ajanların kullanacağını seçin.",
               'Bir işi belirli saatlerde yaptırmak: bir ajandan isteyin ("her pazartesi 9\'da, …"), o da bir rutin oluşturur. **Rutinler** hepsini listeler.',
               "Bir ajana üzerinde çalışacağı bir bilgisayar vermek: **Ayarlar\u00a0›\u00a0Cihazlar** ([bilgisayarlarınız ve telefonlarınız](/help/computers)).",
               "Çalışma alanını bilgisayarınızda ya da telefonunuzda kullanmak: **Ayarlar\u00a0›\u00a0agentes.chat uygulamaları**.",

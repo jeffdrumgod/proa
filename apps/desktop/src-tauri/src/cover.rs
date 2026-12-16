@@ -65,12 +65,19 @@ pub fn attach(app: &AppHandle, window: &tauri::Window, splash: bool) -> tauri::R
     }
     if OVER_THE_SITE {
         let size = if splash { main_window::window_points(window)? } else { LogicalSize::new(0.0, 0.0) };
+        let on_load = app.clone();
         let cover = WebviewBuilder::new(LABEL, WebviewUrl::App("cover.html".into()))
             // Transparent only where the site shows through it as it fades: a transparent WebView2 shows black, not
             // the web view under it, and drops the color.
             .transparent(!cfg!(target_os = "windows"))
             .background_color(SKY)
-            .auto_resize();
+            .auto_resize()
+            // Its page draws the window's buttons on Windows: it hears how the window is (title_bar.rs).
+            .on_page_load(move |_, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    crate::title_bar::page_loaded(&on_load, LABEL);
+                }
+            });
         window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
         // A splash covers from here on, with its buttons when the server won't start: the site under it lets go of the
         // pointer now, not at the next change of what is on top.
@@ -164,6 +171,7 @@ fn cover(app: &AppHandle, held: bool) {
         let _ = cover.set_size(size);
     }
     let _ = cover.show();
+    crate::title_bar::tell(app);
     main_window::keep_lights(app);
     // Typing goes to what shows, not to the page loading behind it (the app layer first, when it is over both).
     main_window::focus_top(app, true);
@@ -186,9 +194,13 @@ pub fn hide(app: &AppHandle) {
         if !current(&app) {
             return;
         }
-        if let Some(cover) = &cover {
-            let _ = cover.eval("window.__coverFade?.()");
-            std::thread::sleep(FADE);
+        // On Windows the cover WebView2 is opaque (transparent(false)), so fading the wordmark onto a solid blue
+        // backdrop before snapping away only adds 260 ms of dead cold-start latency.
+        if !cfg!(target_os = "windows") {
+            if let Some(cover) = &cover {
+                let _ = cover.eval("window.__coverFade?.()");
+                std::thread::sleep(FADE);
+            }
         }
         {
             let mut shown = lock(&app);
@@ -245,9 +257,15 @@ pub fn over_server_here(app: &AppHandle) {
 
 /// The site, once it painted its first screen (apps/web `pageReady`), or a page in its place (the proxy's "back in a
 /// moment" while the server restarts, the boot's fallback when the site's files didn't load): each lifts the cover,
-/// and only the site's own (`site`) ends the app's opening.
+/// and only the site's own (`site`) ends the app's opening. `frame`: the page draws the window's buttons (a site that
+/// knows `windowButtons`, Windows); a page that doesn't brings the system's title bar back (title_bar.rs).
 #[tauri::command]
-pub fn page_ready(app: AppHandle, webview: tauri::Webview, site: Option<bool>) -> Result<(), String> {
+pub fn page_ready(
+    app: AppHandle,
+    webview: tauri::Webview,
+    site: Option<bool>,
+    frame: Option<bool>,
+) -> Result<(), String> {
     if webview.label() != main_window::LABEL {
         return Err("only the site says it painted".into());
     }
@@ -256,6 +274,7 @@ pub fn page_ready(app: AppHandle, webview: tauri::Webview, site: Option<bool>) -
         crate::vitals::painted();
         crate::bench::painted(&app, &webview);
     }
+    crate::title_bar::page_painted(&app, frame == Some(true));
     hide(&app);
     // A layer that waited for the site steps aside now (a server just chosen in the first run, ADR 0265).
     crate::app_layer::site_painted(&app);
@@ -267,14 +286,21 @@ pub fn page_ready(app: AppHandle, webview: tauri::Webview, site: Option<bool>) -
 /// is the pill that offers the other servers (`gate_pill`).
 pub fn login_page_shown(app: &AppHandle) {
     clear_pending(app);
+    // It draws no window buttons (Windows, title_bar.rs): the system's title bar comes back until the site says it
+    // draws them again.
+    crate::title_bar::page_unknown(app, "a gate's sign-in page shows");
     gate_pill(app, false);
 }
 
-/// The window's page is on screen: the opening's marker goes.
+/// The window's page is on screen: the opening's marker goes, off the calling thread.
 fn clear_pending(app: &AppHandle) {
-    if let Some(path) = pending_path(app).filter(|p| p.exists()) {
-        let _marker = MARKER.lock();
-        let _ = std::fs::remove_file(path);
+    if let Some(path) = pending_path(app) {
+        tauri::async_runtime::spawn_blocking(move || {
+            if path.exists() {
+                let _marker = MARKER.lock();
+                let _ = std::fs::remove_file(path);
+            }
+        });
     }
 }
 
@@ -490,6 +516,8 @@ pub fn cover_hide(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
     }
     crate::health::note(&app, "the page never painted: shown as it is, by hand");
     lock(&app).held = false;
+    // A page that never said it painted may draw no window buttons: the system's come back with their bar.
+    crate::title_bar::page_unknown(&app, "the page shows as it is");
     hide(&app);
     Ok(())
 }

@@ -291,7 +291,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
       "Salin blok ini ke `SKILL.md`. Kompres file itu saja menjadi `create-agent-package.zip`. Di **Skill › Ajarkan hal baru › File .zip** di web atau **Skill › Pasang skill › Unggah .zip** di ponsel, pilih ZIP, instal skill, lalu pilih agen yang akan memakainya.",
     ask: "Coba minta “Buat paket .agentes untuk dua agen video dengan papan penyuntingan, panduan wiki, dan akses Notion hanya untuk penulis naskah.”",
     description:
-      "Gunakan untuk membuat, memeriksa, atau memperbaiki paket .agentes dengan agen, skill, wiki, papan, rutinitas, dan permintaan MCP untuk Lodi.",
+      "Gunakan untuk membuat, memeriksa, atau memperbaiki paket .agentes dengan agen, skill, wiki, papan, rutinitas, permintaan MCP, dan plugin untuk Lodi.",
     plan: "Sepakati peran dan hasil setiap agen, zona waktu, serta siapa yang perlu tiap aplikasi. Gunakan hanya file yang ditujukan untuk tim ini.",
     optional:
       "Contoh di skill menampilkan kolom opsional. Hapus yang tidak diminta. Batasnya 40 skill, 100 halaman, 40 kolom, 100 tugas, dan 20 rutinitas. Isi stage dengan todo, in_progress, in_review, done, atau canceled. Gunakan HH:mm dan zona waktu IANA. Hilangkan weekdays untuk rutinitas harian.",
@@ -312,6 +312,12 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
       "Minta hingga 10 koneksi dalam mcps. Isi agents dengan handle dan why dengan alasan. Gunakan connector untuk ID katalog atau url untuk alamat HTTPS publik tanpa parameter. Jangan masukkan kunci, token, sandi, header, atau perintah.",
     signIn:
       "Setelah instalasi, pilih **Hubungkan** di kartu Lodi dan masuk. Jika diminta, masukkan kunci hanya di formulir koneksi. Akun pribadi baru memberi agen yang dipilih akses baca dan tulis. Untuk akun lama, pilih **Tinjau akses**. Anda bisa kembali nanti.",
+    plugins: "Minta plugin",
+    pluginRule:
+      "Minta hingga 10 plugin dalam plugins, masing-masing untuk satu agen. Isi plugin dengan ID (heygen, whatsapp, x-api, telegram, app-store-connect, atau google-play), agent dengan handle, dan why dengan alasan. Jangan masukkan kunci, akun, nomor telepon, atau perintah.",
+    pluginInstall:
+      "Setelah instalasi, pilih **Pasang** di samping setiap plugin di kartu Lodi dan ikuti langkahnya. Memasang plugin menyalakan **Jalankan kode** untuk agennya.",
+    video: "Mengubah naskah yang disetujui menjadi video avatar.",
     send: "Kemas dan kirim ke Lodi",
     archive:
       "Kompres isi team dengan manifest.json di akar dan simpan sebagai `team.agentes`. Anda juga bisa menjalankan kode ini dengan Python 3 dari folder induk team.",
@@ -447,7 +453,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "permissions",
         heading: "Memori tidak memberi izin",
         blocks: [
-          "Tidak ada isi memori yang membuat agen bisa berbuat lebih. Apa yang bisa dilakukannya tetap diatur di **Alat dan akses**.",
+          "Tidak ada isi memori yang membuat agen bisa berbuat lebih. Apa yang bisa dilakukannya tetap diatur di **Aplikasi**.",
         ],
       },
       {
@@ -475,14 +481,14 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Sekali, atau selalu",
         blocks: [
           "Menyetujui berlaku untuk satu tindakan persis, dengan nilai-nilainya. Kalau agen mengubah apa pun, agen meminta lagi.",
-          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Alat dan akses** di halaman agen, atau pengaturan rutinitas.",
+          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Aplikasi** di halaman agen, atau pengaturan rutinitas.",
         ],
       },
       {
         id: "tool-levels",
         heading: "Setiap alat dari aplikasi yang terhubung",
         blocks: [
-          "Setiap alat dari aplikasi yang terhubung lewat alamatnya punya level sendiri, yang dipilih di **Pengaturan\u00a0›\u00a0Konektor dan MCP**, pada alat koneksi itu. Di halaman agen, **Alat dan akses** menunjukkan aplikasi dan alat mana yang boleh dipakainya.",
+          "Setiap alat dari aplikasi yang terhubung lewat alamatnya punya level sendiri, yang dipilih di **Pengaturan\u00a0›\u00a0Aplikasi**, pada alat koneksi itu. Di halaman agen, **Aplikasi** menunjukkan aplikasi dan alat mana yang boleh dipakainya.",
           {
             list: [
               "**Hanya melihat**: membaca dan tidak mengubah apa pun. Tidak pernah bertanya.",
@@ -953,7 +959,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Di **Pengaturan › Konektor dan MCP › Integrasi**, klik **Hubungkan app**, beri nama, lalu pilih kanalnya.",
+              "Di **Pengaturan › Aplikasi › Integrasi**, klik **Hubungkan app**, beri nama, lalu pilih kanalnya.",
               "Jika mau, tambahkan alamat webhook: setiap balasan agen di kanalnya dikirim ke sana, ditandatangani dengan [Standard Webhooks](https://www.standardwebhooks.com).",
               "Salin token dan rahasia webhook. Keduanya hanya ditampilkan sekali.",
               "Posting pesan pertama setiap percakapan dari luar tanpa `thread_id`, dan sisanya dengan `id` pesan itu sebagai `thread_id`. Kirim balasan di utas itu kembali ke orangnya.",
@@ -1093,7 +1099,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Pengaturan\u00a0›\u00a0Peran**: Setiap peran menambah izin, kanal, dan agen.",
               "**Pengaturan\u00a0›\u00a0Vault**: Kata sandi, kunci, dan kontak agenmu. Mereka tidak pernah melihat kata sandi.",
               "**Pengaturan\u00a0›\u00a0Agen dan akses**: Yang bisa dipakai tiap agen: satu tingkat per konektor.",
-              "**Pengaturan\u00a0›\u00a0Konektor dan MCP**: Layanan dan server MCP, dihubungkan untuk tim atau hanya untukmu.",
+              "**Pengaturan\u00a0›\u00a0Aplikasi**: Layanan dan server MCP, dihubungkan untuk tim atau hanya untukmu.",
               "**Pengaturan\u00a0›\u00a0Skill**: Instruksi Markdown yang dibuka agen saat dibutuhkan.",
               "**Pengaturan\u00a0›\u00a0Penyimpanan**: Tempat file ruang kerja disimpan.",
               "**Pengaturan\u00a0›\u00a0Perangkat**: Komputer, server, dan ponsel tempat agen bekerja.",
@@ -1118,7 +1124,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Mengundang seseorang: **Undang orang** di menu ruang kerja, atau **Pengaturan\u00a0›\u00a0Undangan**.",
               "Memberi agen sebuah AI: **Pengaturan\u00a0›\u00a0AI dan pemakaian**, dengan paket yang sudah kamu bayar atau kunci API ([paket dan akun AI](/help/ai-plans)).",
-              "Menghubungkan aplikasi seperti email, kalender, atau GitHub: **Pengaturan\u00a0›\u00a0Konektor dan MCP**, lalu pilih agen mana yang memakainya di **Pengaturan\u00a0›\u00a0Agen dan akses**.",
+              "Menghubungkan aplikasi seperti email, kalender, atau GitHub: **Pengaturan\u00a0›\u00a0Aplikasi**, lalu pilih agen mana yang memakainya di **Pengaturan\u00a0›\u00a0Agen dan akses**.",
               'Menjadwalkan sesuatu: minta ke agen ("setiap Senin jam 9, …") dan ia membuat rutinitas. **Rutinitas** menampilkan semuanya.',
               "Memberi agen komputer untuk bekerja: **Pengaturan\u00a0›\u00a0Perangkat** ([komputer dan ponselmu](/help/computers)).",
               "Memakai ruang kerja di komputer atau ponselmu: **Pengaturan\u00a0›\u00a0Aplikasi agentes.chat**.",

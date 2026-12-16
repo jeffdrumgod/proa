@@ -288,7 +288,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
       "Copie o bloco abaixo para um arquivo chamado `SKILL.md`. Compacte só esse arquivo em `create-agent-package.zip`. Em **Skills › Ensinar algo novo › Arquivo .zip** na web ou **Skills › Instalar skill › Enviar .zip** no celular, escolha o ZIP, instale a skill e selecione o agente que vai usá-la.",
     ask: "Peça ao agente, por exemplo, “Crie um .agentes para uma dupla de vídeo. Inclua um quadro de edição, um guia na wiki e acesso ao Notion só para quem escreve os roteiros.”",
     description:
-      "Use para criar, revisar ou corrigir um pacote .agentes com agentes, skills, wiki, quadro, rotinas e solicitações de MCP para o Lodi.",
+      "Use para criar, revisar ou corrigir um pacote .agentes com agentes, skills, wiki, quadro, rotinas, solicitações de MCP e plugins para o Lodi.",
     plan: "Defina a função e as entregas de cada agente com a pessoa. Confirme o fuso das rotinas e quem precisa de cada app. Use apenas arquivos fornecidos ou criados para esta equipe.",
     optional:
       "O exemplo na skill mostra os campos opcionais. Retire o que a pessoa não pediu. Use até 40 skills, 100 páginas wiki, 40 colunas, 100 tarefas e 20 rotinas. Os valores de stage são todo, in_progress, in_review, done e canceled. Use HH:mm e fuso IANA. Omita weekdays para rodar todo dia.",
@@ -309,6 +309,12 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
       "Em mcps, peça até 10 conexões. Informe agents com os handles e why com o motivo. Use connector com o ID do catálogo ou url com um endereço HTTPS público sem parâmetros. Nunca inclua chaves, tokens, senhas, cabeçalhos ou comandos.",
     signIn:
       "Depois da instalação, escolha **Conectar** no card do Lodi e entre no serviço. Se ele pedir uma chave, digite só no formulário da conexão. Uma conta pessoal nova dá leitura e escrita aos agentes indicados. Para uma conta já conectada, escolha **Revisar acesso**. Você pode voltar ao card mais tarde.",
+    plugins: "Peça plugins",
+    pluginRule:
+      "Em plugins, peça até 10, cada um para um agente. Informe plugin com o ID (heygen, whatsapp, x-api, telegram, app-store-connect ou google-play), agent com o handle e why com o motivo. Nunca inclua chaves, contas, números de telefone ou comandos.",
+    pluginInstall:
+      "Depois da instalação, escolha **Instalar** ao lado de cada plugin no card do Lodi e siga os passos. Instalar um plugin liga **Rodar código** no agente.",
+    video: "Transformar os roteiros aprovados em vídeos com avatar.",
     send: "Compacte e envie ao Lodi",
     archive:
       "Compacte o conteúdo da pasta team, deixando manifest.json no topo. Salve como `team.agentes`. Se preferir, execute este código com Python 3 na pasta que contém team.",
@@ -443,9 +449,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
       {
         id: "permissions",
         heading: "Memória não dá permissão",
-        blocks: [
-          "Nada na memória deixa um agente fazer mais. O que ele pode fazer continua em **Ferramentas e acesso**.",
-        ],
+        blocks: ["Nada na memória deixa um agente fazer mais. O que ele pode fazer continua em **Aplicativos**."],
       },
       {
         id: "proposals",
@@ -472,14 +476,14 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Uma vez, ou sempre",
         blocks: [
           "Aprovar vale para uma ação exata, com os valores dela. Se o agente mudar qualquer coisa, ele pede de novo.",
-          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma rotina, **Sempre nesta rotina** faz o mesmo só para ela. **Aprovar sempre** fica no menu **⋯** do pedido, e não no próprio cartão. Aparece só enquanto o agente estiver em **Só o arriscado**, para merge e deploy também, mas nunca em envios de uma caixa de e-mail (quem decide é o dono dela), em pedidos que o próprio agente escolheu fazer a alguém, nem quando algo de fora iniciou a execução, como o webhook de uma rotina. **Sempre nesta rotina** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Ferramentas e acesso** na página do agente, ou nos ajustes da rotina.",
+          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma rotina, **Sempre nesta rotina** faz o mesmo só para ela. **Aprovar sempre** fica no menu **⋯** do pedido, e não no próprio cartão. Aparece só enquanto o agente estiver em **Só o arriscado**, para merge e deploy também, mas nunca em envios de uma caixa de e-mail (quem decide é o dono dela), em pedidos que o próprio agente escolheu fazer a alguém, nem quando algo de fora iniciou a execução, como o webhook de uma rotina. **Sempre nesta rotina** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Aplicativos** na página do agente, ou nos ajustes da rotina.",
         ],
       },
       {
         id: "tool-levels",
         heading: "Cada ferramenta de um app conectado",
         blocks: [
-          "Cada ferramenta de um app conectado pelo endereço tem um nível próprio, escolhido em **Configurações\u00a0›\u00a0Conectores e MCPs**, nas ferramentas daquela conexão. Na página do agente, **Ferramentas e acesso** mostra quais apps e ferramentas ele pode usar.",
+          "Cada ferramenta de um app conectado pelo endereço tem um nível próprio, escolhido em **Configurações\u00a0›\u00a0Aplicativos**, nas ferramentas daquela conexão. Na página do agente, **Aplicativos** mostra quais apps e ferramentas ele pode usar.",
           {
             list: [
               "**Só consulta**: lê e não muda nada. Nunca pergunta.",
@@ -949,7 +953,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "Em **Configurações › Conectores e MCPs › Integrações**, clique em **Conectar um app**, dê um nome e escolha os canais.",
+              "Em **Configurações › Aplicativos › Integrações**, clique em **Conectar um app**, dê um nome e escolha os canais.",
               "Se quiser, adicione um endereço de webhook: cada resposta de agente nos canais dele vai para lá, assinada com [Standard Webhooks](https://www.standardwebhooks.com).",
               "Copie o token e o segredo do webhook. Eles aparecem uma vez só.",
               "Poste a primeira mensagem de cada conversa de fora sem `thread_id`, e o resto com o `id` dela como `thread_id`. Mande as respostas dessa conversa de volta para a pessoa.",
@@ -1088,7 +1092,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "**Configurações\u00a0›\u00a0Cargos**: Cada cargo soma permissões, canais e agentes.",
               "**Configurações\u00a0›\u00a0Cofre**: Senhas, chaves e contatos dos agentes. Senhas eles nunca veem.",
               "**Configurações\u00a0›\u00a0Agentes e acesso**: O que cada agente pode usar: um nível por conector.",
-              "**Configurações\u00a0›\u00a0Conectores e MCPs**: Serviços e servidores MCP, conectados para a equipe ou só para você.",
+              "**Configurações\u00a0›\u00a0Aplicativos**: Serviços e servidores MCP, conectados para a equipe ou só para você.",
               "**Configurações\u00a0›\u00a0Skills**: Instruções em Markdown que os agentes abrem quando precisam.",
               "**Configurações\u00a0›\u00a0Armazenamento**: Onde ficam os arquivos do workspace.",
               "**Configurações\u00a0›\u00a0Dispositivos**: Computadores, servidores e celulares em que os agentes trabalham.",
@@ -1113,7 +1117,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: [
               "Convidar alguém: **Convidar pessoas** no menu do workspace, ou **Configurações\u00a0›\u00a0Convites**.",
               "Dar uma IA aos agentes: **Configurações\u00a0›\u00a0IA e uso**, com um plano que você já paga ou uma chave de API ([planos e contas de IA](/help/ai-plans)).",
-              "Conectar um app como e-mail, agenda ou GitHub: **Configurações\u00a0›\u00a0Conectores e MCPs**, e depois escolha quais agentes o usam em **Configurações\u00a0›\u00a0Agentes e acesso**.",
+              "Conectar um app como e-mail, agenda ou GitHub: **Configurações\u00a0›\u00a0Aplicativos**, e depois escolha quais agentes o usam em **Configurações\u00a0›\u00a0Agentes e acesso**.",
               'Fazer algo com hora marcada: peça a um agente ("toda segunda às 9, …") e ele cria uma rotina. **Rotinas** lista todas.',
               "Dar a um agente um computador para trabalhar: **Configurações\u00a0›\u00a0Dispositivos** ([seus computadores e celulares](/help/computers)).",
               "Usar o workspace no computador ou no celular: **Configurações\u00a0›\u00a0Apps do agentes.chat**.",

@@ -291,7 +291,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Copiez le bloc dans `SKILL.md`. Compressez ce seul fichier dans `create-agent-package.zip`. Dans **Compétences › Enseigner quelque chose de nouveau › Fichier .zip** sur le web ou **Compétences › Installer une compétence › Importer un .zip** sur mobile, choisissez le ZIP, installez la compétence et sélectionnez l’agent qui l’utilisera.",
     ask: "Demandez par exemple « Crée un fichier .agentes pour deux agents vidéo avec un tableau de montage, un guide wiki et un accès à Notion réservé au scénariste. »",
     description:
-      "Utiliser pour créer, vérifier ou corriger un fichier .agentes pour Lodi avec agents, compétences, wiki, tableau, routines et demandes MCP.",
+      "Utiliser pour créer, vérifier ou corriger un fichier .agentes pour Lodi avec agents, compétences, wiki, tableau, routines, demandes MCP et plugins.",
     plan: "Définir avec la personne le rôle et le travail attendu de chaque agent, le fuseau horaire et les destinataires de chaque application. Utiliser uniquement les fichiers de cette équipe.",
     optional:
       "L’exemple indique les champs facultatifs. Omettre tout élément non demandé. Limites de 40 compétences, 100 pages, 40 colonnes, 100 tâches et 20 routines. Pour stage, utiliser todo, in_progress, in_review, done ou canceled. Choisir HH:mm et un fuseau IANA. Omettre weekdays pour une routine quotidienne.",
@@ -312,6 +312,12 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Demander jusqu’à 10 connexions dans mcps. Préciser les identifiants dans agents et le motif dans why. Utiliser connector avec l’ID du catalogue ou url avec une adresse HTTPS publique sans paramètres. Exclure clés, jetons, mots de passe, en-têtes et commandes.",
     signIn:
       "Après installation, choisissez **Connecter** sur la carte de Lodi et identifiez-vous. Si nécessaire, saisissez la clé dans le formulaire de connexion uniquement. Un nouveau compte personnel donne aux agents indiqués un accès en lecture et en écriture. Pour un compte existant, choisissez **Vérifier l’accès**. Vous pourrez y revenir.",
+    plugins: "Demander des plugins",
+    pluginRule:
+      "Demander jusqu’à 10 plugins dans plugins, chacun pour un seul agent. Préciser l’ID dans plugin (heygen, whatsapp, x-api, telegram, app-store-connect ou google-play), l’identifiant dans agent et le motif dans why. Exclure clés, comptes, numéros de téléphone et commandes.",
+    pluginInstall:
+      "Après installation, choisissez **Installer** à côté de chaque plugin sur la carte de Lodi et suivez ses étapes. Installer un plugin active **Exécuter du code** pour son agent.",
+    video: "Transformer les scénarios approuvés en vidéos avec avatar.",
     send: "Compresser et envoyer à Lodi",
     archive:
       "Compressez le contenu de team avec manifest.json à la racine et enregistrez `team.agentes`. Vous pouvez aussi exécuter ce code avec Python 3 depuis le dossier parent de team.",
@@ -449,7 +455,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "permissions",
         heading: "La mémoire ne donne aucune permission",
         blocks: [
-          "Rien dans la mémoire ne permet à un agent d’en faire plus. Ce qu’il peut faire reste dans ses **Outils et accès**.",
+          "Rien dans la mémoire ne permet à un agent d’en faire plus. Ce qu’il peut faire reste dans ses **Applications**.",
         ],
       },
       {
@@ -477,14 +483,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Une fois, ou toujours",
         blocks: [
           "Approuver couvre une action exacte, avec ses valeurs. Si l’agent change quoi que ce soit, il redemande.",
-          "**Toujours approuver** laisse l’agent faire ce type d’action à partir de maintenant, avec n’importe quelles valeurs, sans demander. Sur la demande d’une routine, **Toujours dans cette routine** fait de même pour cette routine seulement. **Toujours approuver** se trouve dans le menu **⋯** de la demande, pas sur la carte elle-même. Il n’est proposé que tant que l’agent est au niveau **Seulement ce qui est risqué**, merge et déploiement compris, mais jamais pour les envois d’une boîte mail (c’est son propriétaire qui décide), pour les demandes que l’agent a choisi d’adresser à quelqu’un, ni quand quelque chose de l’extérieur a lancé l’exécution, comme le webhook d’une routine. **Toujours dans cette routine** n’est pas proposé pour un merge, un déploiement, un retour arrière et autres. Pour annuler, allez dans **Outils et accès** sur la page de l’agent, ou dans les réglages de la routine.",
+          "**Toujours approuver** laisse l’agent faire ce type d’action à partir de maintenant, avec n’importe quelles valeurs, sans demander. Sur la demande d’une routine, **Toujours dans cette routine** fait de même pour cette routine seulement. **Toujours approuver** se trouve dans le menu **⋯** de la demande, pas sur la carte elle-même. Il n’est proposé que tant que l’agent est au niveau **Seulement ce qui est risqué**, merge et déploiement compris, mais jamais pour les envois d’une boîte mail (c’est son propriétaire qui décide), pour les demandes que l’agent a choisi d’adresser à quelqu’un, ni quand quelque chose de l’extérieur a lancé l’exécution, comme le webhook d’une routine. **Toujours dans cette routine** n’est pas proposé pour un merge, un déploiement, un retour arrière et autres. Pour annuler, allez dans **Applications** sur la page de l’agent, ou dans les réglages de la routine.",
         ],
       },
       {
         id: "tool-levels",
         heading: "Chaque outil d'une app connectée",
         blocks: [
-          "Chaque outil d'une app connectée par son adresse a son propre niveau, choisi dans **Paramètres\u00a0›\u00a0Connecteurs et MCP**, parmi les outils de cette connexion. Sur la page de l'agent, **Outils et accès** montre les apps et les outils qu'il peut utiliser.",
+          "Chaque outil d'une app connectée par son adresse a son propre niveau, choisi dans **Paramètres\u00a0›\u00a0Applications**, parmi les outils de cette connexion. Sur la page de l'agent, **Applications** montre les apps et les outils qu'il peut utiliser.",
           {
             list: [
               "**Regarde seulement** : lit et ne change rien. Ne demande jamais.",
@@ -957,7 +963,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Dans **Paramètres › Connecteurs et MCP › Intégrations**, cliquez sur **Connecter une app**, nommez-la et choisissez ses canaux.",
+              "Dans **Paramètres › Applications › Intégrations**, cliquez sur **Connecter une app**, nommez-la et choisissez ses canaux.",
               "Ajoutez si vous voulez une adresse de webhook : chaque réponse d'agent dans ses canaux y est envoyée, signée avec [Standard Webhooks](https://www.standardwebhooks.com).",
               "Copiez le token et le secret du webhook. Ils ne sont affichés qu'une fois.",
               "Publiez le premier message de chaque conversation extérieure sans `thread_id`, et la suite avec son `id` comme `thread_id`. Renvoyez les réponses de ce fil à la personne.",
@@ -1097,7 +1103,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Paramètres\u00a0›\u00a0Rôles** : Chaque rôle ajoute des autorisations, des canaux et des agents.",
               "**Paramètres\u00a0›\u00a0Vault** : Mots de passe, clés et contacts de vos agents. Ils ne voient jamais un mot de passe.",
               "**Paramètres\u00a0›\u00a0Agents et accès** : Ce que chaque agent peut utiliser\u00a0: un niveau par connecteur.",
-              "**Paramètres\u00a0›\u00a0Connecteurs et MCP** : Services et serveurs MCP, connectés pour l'équipe ou rien que pour vous.",
+              "**Paramètres\u00a0›\u00a0Applications** : Services et serveurs MCP, connectés pour l'équipe ou rien que pour vous.",
               "**Paramètres\u00a0›\u00a0Compétences** : Instructions en Markdown que les agents ouvrent quand ils en ont besoin.",
               "**Paramètres\u00a0›\u00a0Stockage** : Où sont stockés les fichiers de l'espace de travail.",
               "**Paramètres\u00a0›\u00a0Appareils** : Les ordinateurs, serveurs et téléphones sur lesquels les agents travaillent.",
@@ -1122,7 +1128,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Inviter quelqu'un : **Inviter des personnes** dans le menu de l'espace de travail, ou **Paramètres\u00a0›\u00a0Invitations**.",
               "Donner une IA aux agents : **Paramètres\u00a0›\u00a0IA et utilisation**, avec un abonnement que vous payez déjà ou une clé API ([abonnements et comptes IA](/help/ai-plans)).",
-              "Connecter une app comme l'e-mail, un agenda ou GitHub : **Paramètres\u00a0›\u00a0Connecteurs et MCP**, puis choisissez quels agents l'utilisent dans **Paramètres\u00a0›\u00a0Agents et accès**.",
+              "Connecter une app comme l'e-mail, un agenda ou GitHub : **Paramètres\u00a0›\u00a0Applications**, puis choisissez quels agents l'utilisent dans **Paramètres\u00a0›\u00a0Agents et accès**.",
               "Faire faire quelque chose à heure fixe : demandez-le à un agent (« chaque lundi à 9 h, … ») et il crée une routine. **Routines** les liste toutes.",
               "Donner à un agent un ordinateur où travailler : **Paramètres\u00a0›\u00a0Appareils** ([vos ordinateurs et téléphones](/help/computers)).",
               "Utiliser l'espace de travail sur votre ordinateur ou votre téléphone : **Paramètres\u00a0›\u00a0Apps agentes.chat**.",

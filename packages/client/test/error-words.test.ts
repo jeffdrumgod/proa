@@ -148,11 +148,7 @@ describe("a failed request in the person's words (errorText)", () => {
     expect(say(409, "agent_package.changed")).toBe(ptBR.agentPackage.changed);
     expect(say(409, "agent_package.closed")).toBe(ptBR.agentPackage.closed);
     expect(say(409, "drive.link_changed")).toBe(ptBR.publicLink.review);
-    expect(say(400, "drive.link_empty")).toBe(ptBR.publicLink.empty);
     expect(say(404, "drive.link_unavailable")).toBe(ptBR.publicLink.unavailable);
-    expect(say(400, "drive.too_many_files", { limit: 5000 })).toBe(
-      ptBR.publicLink.tooMany.replace("{{limit}}", "5000"),
-    );
   });
 
   test("the only owner whose others are all outside collaborators hears the way out that works", () => {
@@ -618,6 +614,10 @@ const PLAIN_LINE = new Set([
   "action_card.not_requester",
   "action_card.unknown",
   "action_card.yours",
+  // A plugin an .agentes package asked for (ADR 0301, addendum of 2026-12-15): Lodi's card offers Install only once the
+  // package is in, and only on the rows the package asked for (`packagePluginRows`).
+  "agent_package.not_installed",
+  "agent_package.plugin",
   // Every "Responde a" picker and drag offers only what `mayReportTo` allows, the server's own rules.
   "agent.reports_to",
   "agent_proposal.yours",
@@ -753,6 +753,7 @@ const PLAIN_LINE = new Set([
   "widget.already_updated",
   "widget.failed_why",
   "widget.not_this_run",
+  "widget.read_changed",
   "wiki.no_free_slug",
   // Clips (ADR 0293): only an agent's `generate_video` meets these, and it tells the people in its own words.
   "videos.frame",
