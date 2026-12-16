@@ -34,6 +34,7 @@
     "--glass": "rgba(19, 50, 54, 0.86)",
     "--glass-solid": "#15373b",
     "--line-strong": "#809c9e",
+    "--field-line": "rgba(255, 255, 255, 0.46)",
     "--ink": "#fff1d9",
     "--ink2": "#eadfc9",
     "--muted": "#c2ced3",

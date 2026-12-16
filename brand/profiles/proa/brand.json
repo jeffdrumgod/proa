@@ -238,6 +238,20 @@
       "count": 1
     },
     {
+      "why": "theme: a dark field's rim keeps 3:1 on the teal surfaces (theme.json --field-line), and its hover stays a step past it",
+      "file": "packages/ui/src/styles/components.css",
+      "find": "  --field-line-hover: rgba(255, 255, 255, 0.16);",
+      "replace": "  --field-line-hover: rgba(255, 255, 255, 0.62);",
+      "count": 1
+    },
+    {
+      "why": "theme: the contrast test: a dark field's rim is a control's edge at 3:1 on the teal (the upstream keeps it under the hairline)",
+      "file": "packages/ui/test/theme-contrast.test.ts",
+      "find": "      expect(contrastRatio(edge, face)).toBeLessThan(contrastRatio(over(token(\"line\"), face, vars), face));",
+      "replace": "      expect(contrastRatio(edge, face)).toBeGreaterThanOrEqual(3);",
+      "count": 1
+    },
+    {
       "why": "theme: a hover over a tray stays a visible step on the teal dark surfaces",
       "file": "packages/ui/src/styles/components.css",
       "find": "  --tray-hover: color-mix(in srgb, var(--ink) 19%, transparent);",
@@ -1025,6 +1039,13 @@
       "file": "apps/mobile/src/agent/poses.ts",
       "find": "  const inner = size * (withAccessory ? 0.6 : 0.66);\n  return {\n    x: (size - inner) / 2,\n    y: size - inner - size * (withAccessory ? 0.1 : 0.14),",
       "replace": "  const inner = size * 0.64;\n  return {\n    x: (size - inner) / 2,\n    y: size - inner - size * 0.15,",
+      "count": 1
+    },
+    {
+      "why": "agent look: a group's square cell keeps the body the size it has bare (the Proa's hats sit on the head, so the upstream's bigger box for a hat drew the body bigger)",
+      "file": "apps/mobile/src/features/shared/group-face.ts",
+      "find": "      : width * (unit.withAccessory ? 0.92 : 0.76);",
+      "replace": "      : (width * 0.76) / unit.inner;",
       "count": 1
     },
     {
