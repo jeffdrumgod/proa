@@ -385,6 +385,13 @@
       "count": 2
     },
     {
+      "why": "the agent's night (ADR 0058 §19): Timo's colors are light, so its tones start from three quarters of the way to the agent's deep color, white words keeping 4.5:1 on every one",
+      "file": "packages/ui/src/sky/night.ts",
+      "find": "  const deep = gradientOf(color)[1];\n",
+      "replace": "  const deep = mix(FLOOR, gradientOf(color)[1], 0.75);\n",
+      "count": 1
+    },
+    {
       "why": "server address examples use the product's name",
       "files": [
         "apps/desktop/src/i18n/keys.*.ts",
