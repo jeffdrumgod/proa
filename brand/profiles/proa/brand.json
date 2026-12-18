@@ -51,7 +51,7 @@
     },
     "apps/mobile/test/recorder.test.ts": {
       "file": "override/apps/mobile/test/recorder.override-test.ts",
-      "upstreamSha256": "00f5535e96080963490d9284ce71dfc9968829a0041b1f33269388707c810797"
+      "upstreamSha256": "f6d123d5f2f6f313a44561245c3ac40528b54097b6b142e94bc6d29ec44254b0"
     },
     "packages/ui/scripts/app-icons/scenes.mjs": {
       "file": "override/packages/ui/scripts/app-icons/scenes.mjs",
@@ -79,7 +79,7 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "0fa48b965aff96a97a1df84d9d90f1c8cde5639f311ddeaef2cdba1339eea8f0"
+      "upstreamSha256": "bac5c4b2b9c9118dddcdc6916a895454a817a4298513049ee9585f8126353050"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
@@ -103,7 +103,7 @@
     },
     "packages/ui/src/sky/math.ts": {
       "file": "override/packages/ui/src/sky/math.ts",
-      "upstreamSha256": "96f3064301478c80714c0df770a1a22f0040f108f897e09abcba613464a8c8e8"
+      "upstreamSha256": "8e86b7c2268b2f38ee031e257928ec613ff8df24ae0d17e91b1ed29d37bb9e29"
     },
     "apps/desktop/scripts/pixel-art.ts": {
       "file": "override/apps/desktop/scripts/pixel-art.ts",
@@ -465,8 +465,8 @@
       "replace": "if (!SEMVER.test(version) || !FILE_NAME.test(file)) return null;"
     },
     {
-      "why": "phone apps: the Google Play button opens Proa's Android app, not upstream's",
-      "file": "apps/web/src/lib/phone-apps.ts",
+      "why": "phone apps: the Google Play button (web and desktop) opens Proa's Android app, not upstream's",
+      "file": "packages/client/src/lib/phone-apps.ts",
       "find": "const GOOGLE_PLAY = \"https://play.google.com/store/apps/details?id=chat.agentes.app\";",
       "replace": "const GOOGLE_PLAY = \"https://play.google.com/store/apps/details?id=${BRAND_APP_ID}\";"
     },
