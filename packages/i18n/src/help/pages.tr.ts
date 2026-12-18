@@ -321,7 +321,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "team içeriğini, manifest.json kökte kalacak şekilde `team.agentes` olarak sıkıştırın. Bu kodu team klasörünün bulunduğu dizinde Python 3 ile de çalıştırabilirsiniz.",
     review:
-      "Lodi’ye her mesajda tek dosya ekleyin veya kanalda @lodi diye bahsedin. **İçeriği incele** ile talimatları, betikleri, bağlantıları ve saatleri kontrol edin. Yalnızca gönderen **Paketi yükle** seçeneğini kullanabilir. Rutinler etkinleşir. Bir ad kullanımdaysa hiçbir şey yüklenmez. Düzeltip yeniden gönderin.",
+      "Lodi’ye her mesajda tek dosya ekleyin veya kanalda @lodi diye bahsedin. **İçeriği incele** ile her öğeyi metniyle görün, istemediklerinizin işaretini kaldırın ve ajanları düzenleyin. Yalnızca gönderen **Paketi yükle** seçeneğini kullanabilir. Rutinler etkinleşir. @ adı kullanımda olan bir ajan, @luma-2 gibi bir sonraki boş adı alır. Bir beceri veya sütun adı kullanımdaysa hiçbir şey yüklenmez. O öğeyi çıkarın ya da paketi düzeltip yeniden gönderin.",
   }),
   import: {
     title: "Ajanlarınızı getirin",
@@ -670,7 +670,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "Bir ajanın kullandığı sayfa ya da ekran, ekran görüntüleri dahil",
             ],
           },
-          "TypeSafe, Jev'i Amerika Birleşik Devletleri'nde çalıştırır ve modellerini gönderdiklerinizle eğitmez. Verileri hizmeti sürdürmek için gerektiği kadar saklar. Kurumsal planlarında sıfır saklama seçeneği vardır.",
+          "TypeSafe, Jev'i Amerika Birleşik Devletleri'nde ve faaliyet gösterdiği diğer bölgelerde çalıştırır ve modellerini gönderdiklerinizle eğitmez. Verileri hizmeti sürdürmek için gerektiği kadar saklar. Kurumsal planlarında sıfır saklama seçeneği vardır.",
           "TypeSafe'in gizlilik politikası: https://typesafe.ai/legal/privacy-policy. Veri işleme sözleşmesi: https://typesafe.ai/legal/data-processing.",
           "OpenRouter anahtarıyla aynı istekler TypeSafe'e giderken OpenRouter'dan geçer. OpenRouter'ın koşulları ve oradaki gizlilik ayarlarınız geçerli olur: https://openrouter.ai/privacy.",
         ],
@@ -1081,6 +1081,14 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Kenar çubuğundaki **Ajan oluştur** yeni bir ajan oluşturur. Ya da [başka bir uygulamadan ajan getirebilirsiniz](/help/import). Her ajanın adından açılan kendi sayfası vardır: talimatları, düşündüğü yapay zekâ, onunla kimin konuşabileceği ve kimin düzenleyebileceği, uygulamaları, bilgisayarı, bütçesi ve hafızası.",
           "Bir ajan yalnızca erişiminin izin verdiğini kullanır (**Ayarlar\u00a0›\u00a0Ajanlar ve erişim**). [Bir bilgisayarda](/help/computers) ise yalnızca o bilgisayardaki kişinin izin verdiğini kullanır.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Departmanlar",
+        blocks: [
+          "Departman, ajanları ve kanalları alana, müşteriye ya da başka bir şeye göre gruplar ve hiçbir izni değiştirmez. **Ekip\u00a0›\u00a0Departmanlar** hepsini her birinin lideri, ajanları ve kanallarıyla listeler. Bir kanalın ya da ajanın **Departman** seçimi, bu listeyi açan **Departmanları yönet** ile biter.",
+          "Ajanları yöneten kişi, orada her kartın menüsünden departman oluşturur, düzenler, birleştirir ve siler. İki departman asla aynı adı taşımaz. Yinelenen iki departmanı birleştirmek için birinde **Başka biriyle birleştir** seçin: ajanları ve kanalları diğerine geçer ve kendisi silinir. Bir departmanı silmek ajanları ya da kanalları silmez: hepsi **Departman yok** altına geçer.",
         ],
       },
       {

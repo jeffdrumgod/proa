@@ -319,7 +319,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
     archive:
       "Compacte o conteúdo da pasta team, deixando manifest.json no topo. Salve como `team.agentes`. Se preferir, execute este código com Python 3 na pasta que contém team.",
     review:
-      "Anexe um arquivo por mensagem na conversa com o Lodi ou mencione @lodi no canal. Abra **Conferir conteúdo** e revise instruções, scripts, conexões e horários. Só quem enviou pode escolher **Instalar pacote**. As rotinas ficam ativas. Se um nome estiver em uso, nada é instalado. Corrija o pacote e envie de novo.",
+      "Anexe um arquivo por mensagem na conversa com o Lodi ou mencione @lodi no canal. Abra **Conferir conteúdo** para revisar cada item e seu texto, desmarcar o que não quiser e editar os agentes. Só quem enviou pode escolher **Instalar pacote**. As rotinas ficam ativas. Um agente cujo @ já está em uso recebe o próximo livre, como @luma-2. Se o nome de uma skill ou coluna estiver em uso, nada é instalado. Deixe esse item de fora ou corrija o pacote e envie de novo.",
   }),
   import: {
     title: "Trazer os seus agentes",
@@ -664,7 +664,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "A página ou a tela que um agente está usando, inclusive capturas",
             ],
           },
-          "A TypeSafe roda o Jev nos Estados Unidos e não treina os modelos dela com o que você envia. Ela guarda os dados pelo tempo necessário para operar o serviço. A TypeSafe oferece retenção zero nos planos enterprise.",
+          "A TypeSafe roda o Jev nos Estados Unidos e em outras regiões onde opera, e não treina os modelos dela com o que você envia. Ela guarda os dados pelo tempo necessário para operar o serviço. A TypeSafe oferece retenção zero nos planos enterprise.",
           "Política de privacidade da TypeSafe: https://typesafe.ai/legal/privacy-policy. Contrato de tratamento de dados: https://typesafe.ai/legal/data-processing.",
           "Com uma chave do OpenRouter, os mesmos pedidos passam pelo OpenRouter a caminho da TypeSafe, sob os termos do OpenRouter e as suas configurações de privacidade lá: https://openrouter.ai/privacy.",
         ],
@@ -1073,6 +1073,14 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           "**Criar agente**, na barra lateral, cria um agente novo, ou você pode [trazer agentes de outro app](/help/import). Cada agente tem sua página, aberta pelo nome dele: as instruções, a IA com que pensa, quem pode falar com ele e quem pode editá-lo, os apps, o computador, o orçamento e a memória.",
           "Um agente usa só o que o acesso dele permite (**Configurações\u00a0›\u00a0Agentes e acesso**) e, num [computador](/help/computers), só o que a pessoa nesse computador permite.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Setores",
+        blocks: [
+          "Um setor agrupa agentes e canais por área, cliente ou o que fizer sentido, e não muda nenhuma permissão. **Equipe\u00a0›\u00a0Setores** lista todos, com quem lidera cada um, seus agentes e seus canais. O campo **Setor** de um canal ou de um agente termina com **Gerenciar setores**, que abre essa lista.",
+          "Quem gerencia agentes cria, edita, junta e exclui setores ali, pelo menu de cada cartão. Dois setores nunca têm o mesmo nome. Para juntar setores duplicados, escolha **Juntar com outro** em um deles: os agentes e canais dele passam para o outro, e ele é excluído. Excluir um setor não exclui agentes nem canais: eles vão para **Sem setor**.",
         ],
       },
       {

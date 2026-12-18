@@ -322,7 +322,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Compressez le contenu de team avec manifest.json à la racine et enregistrez `team.agentes`. Vous pouvez aussi exécuter ce code avec Python 3 depuis le dossier parent de team.",
     review:
-      "Joignez un fichier par message à Lodi ou mentionnez @lodi dans un canal. Choisissez **Vérifier le contenu** et relisez les instructions, scripts, connexions et horaires. Seule la personne qui a envoyé le fichier peut choisir **Installer le pack**. Les routines deviennent actives. Si un nom existe déjà, rien n’est installé. Corrigez et renvoyez le fichier.",
+      "Joignez un fichier par message à Lodi ou mentionnez @lodi dans un canal. Choisissez **Vérifier le contenu** pour voir chaque élément avec son texte, décocher ce que vous ne voulez pas et modifier les agents. Seule la personne qui a envoyé le fichier peut choisir **Installer le pack**. Les routines deviennent actives. Un agent dont le @ est déjà pris reçoit le suivant libre, comme @luma-2. Si le nom d’une compétence ou d’une colonne existe déjà, rien n’est installé. Retirez cet élément ou corrigez le fichier et renvoyez-le.",
   }),
   import: {
     title: "Importer vos agents",
@@ -673,7 +673,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "La page ou l’écran qu’un agent utilise, captures d’écran comprises",
             ],
           },
-          "TypeSafe fait tourner Jev aux États-Unis et n’entraîne pas ses modèles sur ce que vous envoyez. Il conserve les données le temps nécessaire au fonctionnement du service. La rétention zéro est disponible dans ses offres entreprise.",
+          "TypeSafe fait tourner Jev aux États-Unis et dans d’autres régions où il opère, et n’entraîne pas ses modèles sur ce que vous envoyez. Il conserve les données le temps nécessaire au fonctionnement du service. La rétention zéro est disponible dans ses offres entreprise.",
           "Politique de confidentialité de TypeSafe : https://typesafe.ai/legal/privacy-policy. Son accord de traitement des données : https://typesafe.ai/legal/data-processing.",
           "Avec une clé OpenRouter, les mêmes requêtes passent par OpenRouter avant d'arriver chez TypeSafe, selon les conditions d'OpenRouter et vos réglages de confidentialité chez lui : https://openrouter.ai/privacy.",
         ],
@@ -1084,6 +1084,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Créer un agent**, dans la barre latérale, crée un nouvel agent, ou vous pouvez [amener des agents d'une autre app](/help/import). Chaque agent a sa page, ouverte depuis son nom : ses instructions, l'IA avec laquelle il pense, qui peut lui parler et qui peut le modifier, ses apps, son ordinateur, son budget et sa mémoire.",
           "Un agent n'utilise que ce que son accès permet (**Paramètres\u00a0›\u00a0Agents et accès**) et, sur [un ordinateur](/help/computers), que ce que la personne à cet ordinateur permet.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Services",
+        blocks: [
+          "Un service regroupe des agents et des canaux par domaine, client ou autre, et ne change aucune permission. **Équipe\u00a0›\u00a0Services** les liste avec qui dirige chacun, ses agents et ses canaux. Le choix **Service** d'un canal ou d'un agent se termine par **Gérer les services**, qui ouvre cette liste.",
+          "Qui gère les agents y crée, modifie, fusionne et supprime les services, depuis le menu de chaque carte. Deux services ne portent jamais le même nom. Pour réunir deux doublons, choisissez **Fusionner avec un autre** sur l'un d'eux : ses agents et canaux passent dans l'autre, puis il est supprimé. Supprimer un service ne supprime ni agent ni canal : ils passent dans **Sans service**.",
         ],
       },
       {
