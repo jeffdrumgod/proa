@@ -251,10 +251,62 @@ for (const { en, locs } of loaded) {
     protectedLiterals.set(loc.file, set);
   }
 }
+// Keys kept by path: the browser extension is upstream's, published in the Chrome Web Store as "agentes.chat"; the
+// steps that tell people to open and pick the extension must say the name they see in the browser. A line is kept
+// only with the key and the text together (`confirm: "..."` in .ts, `"confirm": "..."` in .json). The text goes to the
+// scanner's list (scan.ts --kept), which accepts it anywhere, so it can't equal another key's text in the same file
+// that follows the brand. "Open agentes.chat" is also the button that opens the app: in English the extension's step
+// says "Open the agentes.chat extension" instead (fixed rule, below), as the other languages already do.
+const KEPT_PATHS = [
+  ["devices", "browser", "confirm"],
+  ["devices", "browser", "toolbar"],
+  ["devices", "browser", "setup"],
+];
+const KEPT_RENAMED: Record<string, string> = { "Open agentes.chat": "Open the agentes.chat extension" };
+const keyedLiterals = new Map<string, RegExp[]>();
+const keyedKept = new Set<string>();
+const keyedFixed: Fixed[] = [];
+for (const { set, locs } of loaded) {
+  if (set.label !== "web") continue;
+  for (const loc of locs) {
+    const list = keyedLiterals.get(loc.file) ?? [];
+    const all = leaves(loc.obj);
+    for (const k of KEPT_PATHS) {
+      const original = get(loc.obj, k);
+      if (typeof original !== "string") {
+        fail(`kept key ${k.join(".")} not found in ${loc.file}`);
+        continue;
+      }
+      if (!original.includes("agentes.chat")) continue;
+      const key = k.at(-1) ?? "";
+      let v = original;
+      if (all.some(([path, text]) => text === original && path.join(".") !== k.join("."))) {
+        const renamed = KEPT_RENAMED[original];
+        if (!renamed || !loc.file.endsWith(".ts")) {
+          fail(`kept key ${k.join(".")} in ${loc.file}: the text "${original}" equals another key's`);
+          continue;
+        }
+        keyedFixed.push({
+          rule: `extension: ${k.join(".")} without ambiguity`,
+          file: loc.file,
+          find: `${key}: ${JSON.stringify(original)},`,
+          replace: `${key}: ${JSON.stringify(renamed)},`,
+        });
+        v = renamed;
+      }
+      list.push(new RegExp(`(?:^|[\\s"{,])${esc(key)}"?\\s*:\\s*${esc(JSON.stringify(v))}`));
+      keyedKept.add(v);
+    }
+    keyedLiterals.set(loc.file, list);
+  }
+}
 // The build scanner (scan.ts --kept) allows these texts: they intentionally retain "agentes.chat".
 const isBareName = (t: string) => /^\s*agentes\.chat\s*$/.test(t);
 report.kept = [
-  ...new Set([...protectedLiterals.values()].flatMap((set) => [...set].map((lit) => JSON.parse(lit) as string))),
+  ...new Set([
+    ...[...protectedLiterals.values()].flatMap((set) => [...set].map((lit) => JSON.parse(lit) as string)),
+    ...keyedKept,
+  ]),
 ].filter((t) => t.includes("agentes.chat") && !isBareName(t));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -381,6 +433,7 @@ export interface LogoProps {`,
     find: 'accessibilityLabel={lineText ? `agentes.chat. ${lineText}` : "agentes.chat"}',
     replace: `accessibilityLabel={lineText ? \`${NAME}. \${lineText}\` : ${JSON.stringify(NAME)}}`,
   },
+  ...keyedFixed,
 ];
 if (brand.scheme) {
   const s = brand.scheme;
@@ -819,6 +872,7 @@ let rhCount = 0;
 for (const f of TEXT) {
   const s = read(f);
   const prot = protectedLiterals.get(f);
+  const keyed = keyedLiterals.get(f);
   let n = 0;
   const lines = s.split("\n");
   const out = lines
@@ -826,6 +880,7 @@ for (const f of TEXT) {
       if (
         KEEP_LINE.test(line) ||
         (prot && [...prot].some((lit) => line.includes(lit))) ||
+        keyed?.some((r) => r.test(line)) ||
         isRouteDoc(f, line, lines[i - 1] ?? "")
       ) {
         keepLiterals(line);
