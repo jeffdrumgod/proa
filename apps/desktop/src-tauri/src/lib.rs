@@ -33,6 +33,7 @@ mod notch;
 mod oauth_relay;
 mod prepare;
 mod problem_report;
+mod programs;
 mod runners;
 #[cfg(target_os = "windows")]
 mod seen;
@@ -327,7 +328,8 @@ pub(crate) fn begin_quit(app: AppHandle) {
     leave(app, false);
 }
 
-/// Quitting, or (`again`) reopening: once, the windows go at once, the children stop, then the app exits or opens anew.
+/// Quitting, or (`again`) reopening: once, the windows go at once (on a Mac the Dock icon with them), the children
+/// stop, then the app exits or opens anew.
 fn leave(app: AppHandle, again: bool) {
     let runners = app.state::<Runners>();
     if runners.is_quitting() {
@@ -341,6 +343,7 @@ fn leave(app: AppHandle, again: bool) {
             let _ = window.hide();
         }
     }
+    background::leaving(&app);
     std::thread::spawn(move || {
         stop_children(&app);
         if again {
@@ -459,7 +462,12 @@ pub(crate) fn open_link(app: &AppHandle, url: &str) -> Result<(), String> {
     if url.len() > 4096 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("not a link the app opens".into());
     }
-    if is_sign_in_url(url) || is_app_download(url) || is_help_page(url) || is_phone_store(url) {
+    if is_sign_in_url(url)
+        || is_app_download(url)
+        || is_help_page(url)
+        || is_phone_store(url)
+        || programs::is_program_page(url)
+    {
         return app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string());
     }
     let page: Url = url.parse().map_err(|_| "not a URL")?;
@@ -882,6 +890,7 @@ pub fn run() {
             deep_link::link_take,
             deep_link::pair_link_info,
             local_server::local_server_status,
+            programs::app_programs,
             local_server::local_server_install,
             local_server::local_server_cancel,
             local_server::local_server_start,

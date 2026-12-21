@@ -5,6 +5,7 @@
       "call.page.chat",
       "agentPage.voice.looks.natural",
       "artifacts.versionShort",
+      "coding.branch",
       "surface.approval.branch",
       "surface.approval.pullRequest",
       "rightHand.place.online",
@@ -46,6 +47,7 @@
       "apps.consent.workspace",
       "apps.created.skill",
       "apps.via",
+      "coding.via",
       "surface.via",
       "artifacts.formatDocx",
       "artifacts.formatOriginal",
@@ -379,9 +381,11 @@
       "usageOverview.bar.hoursMinutes",
       "usageOverview.bar.days",
       "usageOverview.bar.daysHours",
+      "routines.script.title",
       "agentPackage.skillsOf"
     ],
     "es": [
+      "approval.planAsk.no",
       "call.page.chat",
       "agentPage.voice.looks.natural",
       "artifacts.versionShort",
@@ -702,9 +706,11 @@
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
       "usageOverview.bar.days",
-      "usageOverview.bar.daysHours"
+      "usageOverview.bar.daysHours",
+      "routines.script.title"
     ],
     "fr": [
+      "call.voice.noise.standard",
       "connectors.store.suggestions",
       "call.page.chat",
       "call.page.agent",
@@ -774,6 +780,7 @@
       "apps.created.agent",
       "apps.created.routine",
       "apps.via",
+      "coding.via",
       "surface.via",
       "artifacts.formatDocx",
       "artifacts.formatOriginal",
@@ -1280,6 +1287,7 @@
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
+      "routines.script.title",
       "call.background.choice.agents",
       "agentPackage.agents",
       "agentPackage.instructions"
@@ -1293,6 +1301,8 @@
       "artifacts.sentIn",
       "surface.approval.text",
       "surface.approval.name",
+      "coding.branch",
+      "coding.computer",
       "surface.approval.branch",
       "surface.approval.repository",
       "rightHand.place.online",
@@ -1380,6 +1390,7 @@
       "apps.consent.workspace",
       "apps.tokens.name",
       "apps.via",
+      "coding.via",
       "surface.via",
       "artifacts.formatDocx",
       "artifacts.formatOriginal",
@@ -1851,9 +1862,13 @@
       "agentPackage.skillsOf"
     ],
     "it": [
+      "call.voice.noise.standard",
+      "approval.planAsk.no",
       "call.page.chat",
       "artifacts.versionShort",
       "artifacts.sentIn",
+      "coding.branch",
+      "coding.computer",
       "surface.approval.branch",
       "surface.approval.repository",
       "surface.approval.pullRequest",
@@ -2295,7 +2310,8 @@
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
-      "usageOverview.bar.hoursMinutes"
+      "usageOverview.bar.hoursMinutes",
+      "routines.script.title"
     ],
     "nl": [
       "call.voice.camera",
@@ -2310,6 +2326,10 @@
       "aiHub.detail.agents",
       "artifacts.versionShort",
       "artifacts.sentIn",
+      "coding.branch",
+      "coding.computer",
+      "coding.projectName",
+      "coding.openThreads",
       "surface.approval.branch",
       "surface.approval.repository",
       "surface.approval.pullRequest",
@@ -2406,6 +2426,7 @@
       "apps.created.skill",
       "apps.dialog.step.open",
       "apps.via",
+      "coding.via",
       "surface.via",
       "artifacts.diagramLabel",
       "artifacts.formatCsv",
@@ -3041,6 +3062,7 @@
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
       "usageOverview.bar.days",
+      "routines.script.title",
       "call.background.choice.agents",
       "agentPackage.agents",
       "agentPackage.skillsOf"
@@ -3614,6 +3636,7 @@
     "id": [
       "call.page.chat",
       "artifacts.versionShort",
+      "coding.branch",
       "surface.approval.branch",
       "surface.approval.pullRequest",
       "rightHand.place.online",
@@ -3682,6 +3705,7 @@
       "approvals.filters",
       "approvals.panel.admin",
       "apps.via",
+      "coding.via",
       "surface.via",
       "artifacts.diagramLabel",
       "artifacts.formatDocx",
@@ -5116,6 +5140,7 @@
       "files.album.videos"
     ],
     "nl": [
+      "me.help",
       "arrival.tour.live",
       "dashboards.example.rank1",
       "dashboards.example.rank3",
@@ -5450,6 +5475,7 @@
       "tools.claudeName",
       "tools.codexName",
       "tools.cursorName",
+      "tools.installation",
       "tools.grokName",
       "tools.opencodeName",
       "settings.app.version",
@@ -5481,6 +5507,7 @@
       "tools.claudeName",
       "tools.codexName",
       "tools.cursorName",
+      "tools.installation",
       "tools.grokName",
       "tools.opencodeName",
       "settings.app.version",

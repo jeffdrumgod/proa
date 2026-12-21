@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { MARK_SCENARIOS } from "@agenteschat/client/calls/testing";
 import { type CallMarks, NO_MARKS } from "@agenteschat/client/lib/call-room";
+import { workAuraColors } from "@agenteschat/ui/agent/aura";
+import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { type OfficeView, officeFor, officeScene } from "@agenteschat/ui/camera/office";
 import { cameraLayers } from "../../src/features/calls/camera-layers";
 import {
   activityDue,
+  agentsBusy,
   answerHref,
   CAPTION_LINES,
   callClock,
@@ -43,6 +46,7 @@ import {
   stageTiles,
   stripFaces,
   tileActions,
+  tileRing,
   tilesOf,
   transcriptParagraphs,
   videoLayerFor,
@@ -103,6 +107,15 @@ describe("idle", () => {
   test("two or more people are never asked, however quiet", () => {
     expect(idlePhase(2, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
     expect(idlePhase(0, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
+  });
+
+  test("an agent at work for the call, thinking or speaking counts as activity; a listening one doesn't", () => {
+    const me = member("u:me");
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "working" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "thinking" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { speaking: true, attributes: { state: "listening" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "listening" } })])).toBe(false);
+    expect(agentsBusy([member("u:me", { speaking: true })])).toBe(false);
   });
 
   test("activity reaches the server at most every 30 s", () => {
@@ -465,6 +478,21 @@ describe("recap", () => {
       { speaker: "a:ada", startMs: 2500, endMs: 4000, text: "Hello" },
     ]);
     expect(merged.map((p) => p.text)).toEqual(["Hi Ada", "Hello"]);
+    // A hand is a row of its own, never run into the words around it.
+    const hands = transcriptParagraphs([
+      { speaker: "a:ada", startMs: 0, endMs: 0, text: "(raised a hand)", mark: "hand" },
+      { speaker: "a:ada", startMs: 300, endMs: 2000, text: "Hello" },
+    ]);
+    expect(hands.map((p) => p.text)).toEqual(["(raised a hand)", "Hello"]);
+  });
+
+  test("a raised hand rings the tile in the hand's tones; speaking rings it in the speaker's", () => {
+    const colors = { ink: "#111", line: "#ddd" };
+    expect(tileRing(false, false, undefined, false, colors)).toBe("#ddd");
+    expect(tileRing(false, true, undefined, false, colors)).toBe(workAuraColors("amber").glow);
+    expect(tileRing(false, true, "violet", true, colors)).toBe(workAuraColors("violet", true).mid);
+    expect(tileRing(true, true, "violet", false, colors)).toBe(gradientOf("violet")[0]);
+    expect(tileRing(true, false, undefined, false, colors)).toBe("#111");
   });
 });
 

@@ -23,13 +23,14 @@ import { openForModel } from "../file-reader";
 import { cutText, formatBytes } from "../format";
 import { type GitHubAppAccess, githubCallAuth, githubListingHeaders } from "../git/github-call";
 import { githubItemOfCall, recordGitHubItem } from "../git/github-events";
+import { enqueueMerge, needsMergeQueue } from "../git/merge-queue";
 import { creditedMessage, runCoAuthors, signatureLine, signedBody } from "../git/signature";
 import type { Judge } from "../judge";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import { replyThreadOf } from "../runs";
 import { maskValues } from "../tool-detail";
 import { MAX_RESULT_CHARS } from "../tools/gateway";
-import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
+import type { ToolContext, ToolDefinition, ToolSource, UnlistedWhy } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
@@ -73,6 +74,8 @@ export interface McpTool {
 }
 
 export interface McpCallResult {
+  /** Typed output for adapters that read a server's wire protocol. */
+  structuredContent?: unknown;
   content: string;
   isError: boolean;
   /** The result's `image` blocks the model is shown (`mcpPictures`). */
@@ -283,6 +286,7 @@ export async function mcpSessionOver(transport: Transport): Promise<McpSession> 
       return {
         content: parts.join("\n"),
         isError: res.isError === true,
+        ...(res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {}),
         ...(pictures.images.length > 0 ? { images: pictures.images } : {}),
         ...(files.files.length > 0 ? { files: files.files } : {}),
         ...(res._meta ? { meta: res._meta } : {}),
@@ -443,6 +447,9 @@ export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
     return new Response(body, { status: res.status, statusText: res.statusText, headers });
   };
 }
+
+/** A GitHub App connection with no installation that gives a token (none bound, all suspended, or no App here). */
+class NoGitHubAppToken extends Error {}
 
 /** Name the model sees for a connector tool: `github_merge_pull_request`. */
 export const exposedToolName = (connector: string, tool: string) =>
@@ -623,7 +630,7 @@ export function createConnectorToolSource(
       connection.authType === GITHUB_APP_AUTH
         ? await githubListingHeaders(deps, deps.githubApp, { db: deps.db, orgId: connection.orgId }, connection)
         : undefined;
-    if (auth === null) throw new Error("no installation of the GitHub App to list GitHub's tools with");
+    if (auth === null) throw new NoGitHubAppToken("no installation of the GitHub App to list GitHub's tools with");
     const listed = await withSession(
       connection,
       async (s) => ({ tools: await s.listTools(), instructions: instructionsOf(s) }),
@@ -749,9 +756,13 @@ export function createConnectorToolSource(
   async function customToolsOf(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
+    unlisted: (why: UnlistedWhy) => void,
   ): Promise<ToolDefinition[]> {
     // A sign-in that stopped working (a Composio account too) has no tools until it is reconnected.
-    if (connection.status === "needs_reconnect") return [];
+    if (connection.status === "needs_reconnect") {
+      unlisted("sign_in");
+      return [];
+    }
     let classified = await classifiedTools(deps.db, connection);
     if (classified.length === 0) return [];
     const before = reclassified;
@@ -759,6 +770,7 @@ export function createConnectorToolSource(
     try {
       listed = await serverTools(connection);
     } catch {
+      unlisted("unreachable");
       return [];
     }
     // The listing found changed tools: their levels are the ones worked out from the new version.
@@ -900,7 +912,11 @@ export function createConnectorToolSource(
     async tools(ctx) {
       const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
       // Every connection lists at once; the result keeps the connections' order.
-      const lists = await Promise.all(run.connections.map((connection) => toolsOf(connection, run)));
+      const lists = await Promise.all(
+        run.connections.map((connection) =>
+          toolsOf(connection, run, (why) => ctx.unlistedConnection?.(connection.id, why)),
+        ),
+      );
       return lists.flat();
     },
   };
@@ -908,12 +924,18 @@ export function createConnectorToolSource(
   async function toolsOf(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
+    unlisted: (why: UnlistedWhy) => void,
   ): Promise<ToolDefinition[]> {
-    if (isCustom(connection)) return customToolsOf(connection, run);
+    if (isCustom(connection)) return customToolsOf(connection, run, unlisted);
     const out: ToolDefinition[] = [];
     const def = CONNECTOR_CATALOG[connection.connector];
-    // A sign-in that stopped working has no tools until Reconectar. A connector of our own has no MCP server.
-    if (!def || def.native || connection.status === "needs_reconnect") return out;
+    // A connector of our own has no MCP server.
+    if (!def || def.native) return out;
+    // A sign-in that stopped working has no tools until Reconectar.
+    if (connection.status === "needs_reconnect") {
+      unlisted("sign_in");
+      return out;
+    }
     const prefix = toolPrefixOfConnection(connection);
     const named = auditLabel(connection);
     let listed: McpTool[];
@@ -921,7 +943,8 @@ export function createConnectorToolSource(
       // Its server's own instructions stay out: our catalog picks its tools and their scopes, and the vendor's notes
       // may speak of tools it leaves out.
       listed = (await serverTools(connection)).tools;
-    } catch {
+    } catch (error) {
+      unlisted(error instanceof NoGitHubAppToken ? "github_app" : "unreachable");
       return out; // an unreachable server hides its tools for this turn
     }
     for (const tool of listed) {
@@ -949,6 +972,7 @@ export function createConnectorToolSource(
         }),
         execute: async (input, ctx) => {
           let auth: Record<string, string> | undefined;
+          let token: string | null = null;
           let args = input;
           if (def.id === "github") {
             const call = { tool: tool.name, scope: mapped.scope, input };
@@ -961,13 +985,31 @@ export function createConnectorToolSource(
               };
             }
             auth = how.headers;
-            args = await signed(input, mapped.sign, { ...ctx, token: how.token });
+            token = how.token;
+            args = await signed(input, mapped.sign, { ...ctx, token });
           }
-          const result = await openMcpFiles(
+          let result = await openMcpFiles(
             await withSession(connection, (s) => s.callTool(tool.name, args), auth),
             deps.artifacts?.speech,
             ctx.orgId,
           );
+          // Same approval and scope as the merge it stands for: GitHub refused a direct merge on a branch that
+          // requires a merge queue, so the pull request goes in the queue instead. Not merged yet: no outcome.
+          let queued = false;
+          if (
+            tool.name === "merge_pull_request" &&
+            result.isError &&
+            token &&
+            needsMergeQueue(result.content) &&
+            typeof input.owner === "string" &&
+            typeof input.repo === "string" &&
+            Number.isInteger(Number(input.pullNumber))
+          ) {
+            const pr = { owner: input.owner, repo: input.repo, pullNumber: Number(input.pullNumber) };
+            const got = await enqueueMerge(github, token, pr);
+            result = { content: got.text, isError: got.isError };
+            queued = true;
+          }
           // Where the agent's words went on GitHub: what people answer there comes back to it here.
           const item =
             def.id === "github" && mapped.sign?.field === "body" && !result.isError
@@ -979,7 +1021,7 @@ export function createConnectorToolSource(
             isError: result.isError,
             ...(result.images ? { images: result.images } : {}),
             data: { connector: def.id, tool: tool.name, isError: result.isError },
-            ...(mapped.onSuccess && !result.isError
+            ...(mapped.onSuccess && !result.isError && !queued
               ? {
                   outcome: {
                     kind: mapped.onSuccess.kind,
