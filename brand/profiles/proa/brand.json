@@ -47,7 +47,7 @@
     },
     "packages/ui/test/agent-engine.test.ts": {
       "file": "override/packages/ui/test/agent-engine.override-test.ts",
-      "upstreamSha256": "0818f320e94276c4dc5a8ae8c91ca4009cbf562a4940e5606971ea0c2e716c4f"
+      "upstreamSha256": "42f28b1c32292b9f022dc9c6b9a600c9819f8b846188d955738fd94f880caf4e"
     },
     "apps/mobile/test/recorder.test.ts": {
       "file": "override/apps/mobile/test/recorder.override-test.ts",
@@ -79,11 +79,11 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "bac5c4b2b9c9118dddcdc6916a895454a817a4298513049ee9585f8126353050"
+      "upstreamSha256": "a6445e50ddd9bfbe4eff4c04d6eb5a909b15eaef5a0df02c4e2895bfefc444a4"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "9120a196d5d506e23fc63388312a2b9a97fbe97d919aeef7f86003bf56b43b2a"
+      "upstreamSha256": "232ca4ca72b11bb3f0551e34173bfb420741c758201d9abecd4ce5fb2efd8fd9"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -111,7 +111,7 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "1b70662d0a6bac100bbc1dc868b6fbc23e764ac6c604d84ce31f393f4d8d14b5"
+      "upstreamSha256": "d9f94bb841b4549cd9a5c53ac7045a8b4e414b3a9ce86f3b99bb912237daf68c"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
@@ -119,7 +119,7 @@
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "b0c6b36eca498e0e3bbf5dc27e92cbc4212ea894c117be1dd90df423ec576b92"
+      "upstreamSha256": "a02851c09779b196e6e285af8d3e73b810a0f5e7918f42fed771a0b19a1d772a"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
