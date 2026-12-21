@@ -320,29 +320,5 @@ describe("a workspace's accent is its default agent color (ADR 0193)", () => {
   });
 });
 
-describe("a big turned body", () => {
-  test("its cells run at least a whole pixel under the next, so nothing behind shows between them", () => {
-    const rects: { x: number; w: number; sx: number }[] = [];
-    let sx = 1;
-    const noop = () => {};
-    const ctx = new Proxy(
-      {
-        fillStyle: "",
-        scale: (x: number) => {
-          sx *= x;
-        },
-        save: noop,
-        restore: () => {
-          sx = 1;
-        },
-        fillRect: (x: number, _y: number, w: number) => rects.push({ x, w, sx }),
-      } as Record<string, unknown>,
-      { get: (t, k) => (k in t ? t[k as string] : noop) },
-    );
-    drawAgent(ctx as never, 0, 0, 320, { cells: 16, pose: { turn: [0.9, 0] }, withEyes: false });
-    const cells = rects.filter((r) => r.sx < 1);
-    expect(cells.length).toBeGreaterThan(100);
-    // Each cell's run past its own width, in the canvas's pixels once the turn has narrowed it.
-    for (const r of cells) expect((r.w - 20) * r.sx).toBeGreaterThanOrEqual(1);
-  });
-});
+// A big turned body's cells running a whole pixel under the next (upstream's test here) is the upstream's dither:
+// Timo (agent/proa-agent.js) is drawn with paths, no cells, so a turn leaves no lines between them.
