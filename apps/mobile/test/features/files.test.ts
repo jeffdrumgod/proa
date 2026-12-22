@@ -569,7 +569,6 @@ describe("viewer", () => {
     // Every place that opens a file goes through it: no screen pushes the viewer or the file screen by itself.
     for (const file of [
       "features/drive/DriveCard.tsx",
-      "features/files/AttachmentTile.tsx",
       "features/files/MessageFiles.tsx",
       "features/search/SearchResults.tsx",
       "features/chat/FileRefText.tsx",
@@ -879,11 +878,11 @@ describe("viewer", () => {
     expect(panRoom(wide, 1, screen)).toEqual({ x: 0, y: 0 });
   });
 
-  test("a video plays with our controls over it, never the system's player, its full screen or its controls", () => {
+  test("a message's video plays with the system's controls and full screen, the viewer's with ours", () => {
     const player = src("features/files/VideoPlayer.tsx");
-    // Our viewer is where it goes full screen: the system's would take the person out of it.
-    expect(player).toContain("nativeControls={false}");
-    expect(player).toContain("fullscreenOptions={{ enable: false }}");
+    // In a message's small box ours had no room for sound or full screen; the system's have both.
+    expect(player).toContain("nativeControls={tile}");
+    expect(player).toContain("fullscreenOptions={{ enable: tile }}");
     expect(player).not.toContain("enterFullscreen");
     expect(player).toContain("<VideoBar");
     // The viewer's video fills the screen under the bars, its controls over it, coming and going with them.
@@ -998,18 +997,6 @@ describe("a document's head", () => {
     const card = src("features/drive/DriveCard.tsx");
     expect(card).toContain('{t("mobile.chat.uploading")}');
     expect(card).toContain("<ActivityIndicator color={c.faint} />");
-  });
-
-  test("among files a picture is only the picture, a file keeps its name whole", () => {
-    const tile = src("features/files/AttachmentTile.tsx");
-    // The foot (icon, name, kind and size) only under a file; a picture's name and size are what VoiceOver says.
-    expect(tile).toMatch(/\{picture \? null : \(\s*<View style=\{styles\.foot\}>/);
-    expect(tile).toMatch(/accessibilityLabel=\{`\$\{name\}, \$\{meta\}`\}/);
-    // Known to be a picture by its name before it loads, so it never sheds a foot once it does.
-    expect(tile).toContain('const picture = info ? info.view === "image" : seen;');
-    const foot = tile.slice(tile.indexOf("<View style={styles.foot}>"), tile.indexOf("function fileIconOf("));
-    expect(foot).not.toContain("numberOfLines");
-    expect(foot).toContain('<LineIcon name={icon} size={14} color={c.faint} variant="footnote" />');
   });
 
   test("the line under a file's name breaks between its facts, never inside one", () => {

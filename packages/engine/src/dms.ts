@@ -4,6 +4,7 @@ import type { Agent } from "./agents";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
 import { caches } from "./cache";
 import { wordsOf } from "./confidential";
+import { getChannelCached } from "./context";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishPlaceVisited, publishUserEvent } from "./events";
@@ -280,10 +281,7 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
 
 /** The run's conversation is a DM between agents only (`isAgentOnlyDm`). */
 export async function inAgentOnlyDm(ctx: { db: Executor; orgId: string; channelId: string }) {
-  const [channel] = await ctx.db
-    .select({ kind: schema.channels.kind, dmKey: schema.channels.dmKey })
-    .from(schema.channels)
-    .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+  const channel = await getChannelCached(ctx.db as Database, ctx.orgId, ctx.channelId);
   return Boolean(channel && isAgentOnlyDm(channel));
 }
 
@@ -334,6 +332,8 @@ export interface DmSummary {
   with: { type: "person" | "agent"; id: string; name: string; handle: string | null };
   lastMessage: {
     id: string;
+    /** The latest activity can be a reply, even when opening the DM leads to the main timeline. */
+    threadId?: string;
     body: string;
     /** What the app needs to show a server-written body in the reader's language; null for a plain message. */
     meta: PreviewMeta | null;
@@ -380,6 +380,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
     .select({
       channelId: messages.channelId,
       id: messages.id,
+      threadId: messages.threadId,
       body: messages.body,
       meta: messages.meta,
       createdAt: messages.createdAt,
@@ -430,6 +431,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
       .select({
         channelId: newest.channelId,
         id: newest.id,
+        threadId: newest.threadId,
         body: newest.body,
         meta: newest.meta,
         createdAt: newest.createdAt,
@@ -481,6 +483,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
           lastMessage: m
             ? {
                 id: m.id,
+                ...(m.threadId && { threadId: m.threadId }),
                 body: readableBody(
                   wordsOf(m.body, m.meta as Record<string, unknown> | null),
                   m.meta as Record<string, unknown> | null,

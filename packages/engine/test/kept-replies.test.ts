@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { systemText, textOf } from "@agenteschat/providers";
-import { heldReplyRead } from "../src/continuation";
+import { heldReplyRead, UNPOSTED_NUDGE } from "../src/continuation";
 import { deliverNotice } from "../src/delivery";
+import { UNPOSTED_ASK } from "../src/hand-off";
 import type { Judge } from "../src/judge";
 import { closeWorlds, type World, world } from "./autonomy/harness";
 import { assertInvariants } from "./autonomy/invariants";
@@ -131,6 +132,39 @@ test("in an agents' DM, where no person waits, a reply judged untried is still h
   expect(rita).not.toContain(GIVE_UP);
   await assertInvariants(w);
 });
+
+for (const [rule, verdict, draft] of [
+  ["untried", "untried", "Não consegui encontrar as notas de novembro."],
+  ["promise", "continue", "Vou conferir as notas de novembro e já te envio o total."],
+] as const)
+  test(`background work replaces its ${rule} draft without telling the agent it was already posted`, async () => {
+    const answer = "Conferi as notas. Em novembro entraram 12 pedidos.";
+    const w = await world({
+      agents: ["rui"],
+      dmWith: "rui",
+      setup: { workTools: true },
+      judge: { followThrough: (s) => (s.reply === draft ? verdict : "done"), heldReply: () => "both" },
+      script: {
+        rui: [
+          { calls: [{ name: "work_in_background", input: { title: "Os pedidos", say: "Vou conferir as notas." } }] },
+          { text: draft },
+          { text: answer },
+        ],
+      },
+    });
+    await w.say("Quantos pedidos entraram em novembro?");
+    await w.settle();
+    expect(await nudges(w, rule)).toBe(1);
+    const after = requestsOf(w, "rui").at(-1) ?? [];
+    const instruction = textOf(after.at(-1)?.content ?? "");
+    expect(instruction).toContain("Your draft has not been sent.");
+    expect(instruction).not.toContain("Posted: they have read your reply above.");
+    const posts = await w.posts("rui");
+    expect(posts.map((p) => p.body)).toEqual(["Vou conferir as notas.", answer]);
+    expect(posts[1]?.meta.workEnd).toBeDefined();
+    expect(posts[1]?.threadId).toBe(posts[0]?.threadId);
+    await assertInvariants(w);
+  });
 
 test("work asked out loud in a call: a reply judged untried is held back, and only the answer goes out", async () => {
   const GIVE_UP = "Não tenho como ver o relatório de vendas daqui.";
@@ -431,6 +465,47 @@ describe("a run its own follow-up woke", () => {
     expect((await w.runs("otto")).length).toBe(4);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, OTHER]);
     expect(w.judgedAs("no_news").map((j) => j.state.last)).toEqual([STARTED, STARTED]);
+    await assertInvariants(w);
+  });
+});
+
+describe("asking people to approve what they can't see", () => {
+  const WHY = "O plano da campanha precisa do seu ok antes de qualquer envio aos clientes.";
+  const PLAN =
+    "Plano da campanha: semana 1, e-mail aos clientes ativos; semana 2, post no blog e nas redes; semana 3, desconto de 10% para quem não abriu. Aprova?";
+
+  test("a reply that only points to its own notes is held, and the plan goes out whole in its place", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { followThrough: (s) => (String(s.reply).startsWith("Plano da") ? "done" : "unposted") },
+      script: { ada: [{ text: "Montei o plano da campanha nas minhas notas: aprova?" }, { text: PLAN }] },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    expect((await w.posts("ada")).map((p) => p.body)).toEqual([PLAN]);
+    expect(await nudges(w, "unposted")).toBe(1);
+    const nudged = requestsOf(w, "ada").at(-1) ?? [];
+    expect(textOf(nudged.at(-1)?.content ?? "")).toContain(UNPOSTED_NUDGE);
+    await assertInvariants(w);
+  });
+
+  test("a question card that only names the plan is asked once more, after the plan is posted", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { ask: (s) => (String(s.reply ?? "").includes("semana 1") ? "person" : "unposted") },
+      script: {
+        ada: [
+          { calls: [{ name: "ask_user", input: { question: "Aprova o plano da campanha que montei?", why: WHY } }] },
+          { text: PLAN, calls: [{ name: "ask_user", input: { question: "Posso seguir com esse plano?", why: WHY } }] },
+        ],
+      },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    const results = (await w.steps((await w.runs("ada")).map((r) => r.id))).filter((s) => s.kind === "tool_result");
+    expect(results.some((s) => String(s.data.content).includes(UNPOSTED_ASK))).toBe(true);
+    const questions = await w.f.db.select().from(schema.agentQuestions);
+    expect(questions.map((q) => q.text)).toEqual(["Posso seguir com esse plano?"]);
     await assertInvariants(w);
   });
 });

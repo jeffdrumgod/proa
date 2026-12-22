@@ -103,6 +103,7 @@ import {
   SkeletonGroup,
   useScrollEdges,
 } from "@agenteschat/ui";
+import { addressParts } from "@agenteschat/ui/file-name";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -184,6 +185,7 @@ import { SidebarGrip } from "./SidebarGrip";
 import { ListLines, RowLabel, RowName } from "./SidebarLines";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolList } from "./SidebarSetup";
+import { SidebarUnreadHint } from "./SidebarUnreadHint";
 import { MenuSky, SidebarHorizon, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
 import { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, useSidebarCollapsed } from "./sidebar-state";
@@ -1034,6 +1036,7 @@ export const Sidebar = memo(function Sidebar() {
               .map((id) => sectionOrder.block(id, personalBlocks[id], !rail))
           : teamList}
       </div>
+      <SidebarUnreadHint listRef={navRef} />
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight; on the rail,
           Help under it. */}
@@ -1540,8 +1543,9 @@ function useChannelSections({
   };
 
   const row = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
-    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only a mention of me
-    // gets the red one. Muted, it rests dim whatever comes, but a mention still shows.
+    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only what is for me
+    // (a mention of me, a reply in a thread I follow: `mentionCount`) gets the red one. Muted, it rests dim whatever
+    // comes, but what is for me still shows.
     const unread = looksUnread(c);
     const mentions = c.mentionCount ?? 0;
     const outer = { "data-channel-row": c.id, ...arrivalProps(arrived, c.id) };
@@ -2348,7 +2352,7 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
     time: listTime(t, i18n.language, last.createdAt),
-    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind),
+    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind, last.threadId),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
   };
 }
@@ -2400,8 +2404,8 @@ function useFaceCount(count: number) {
 }
 
 /**
- * The number on a row: in red what calls on me (a DM's unread messages, mentions of me in a channel), as Discord
- * counts; a channel's other unread messages in the kit's neutral count (`quiet`).
+ * The number on a row: in red what calls on me (a DM's unread messages; in a channel, mentions of me and replies in
+ * threads I follow), as Discord counts; elsewhere other unread in the kit's neutral count (`quiet`).
  */
 export function UnreadCount({
   count,
@@ -2415,7 +2419,7 @@ export function UnreadCount({
   const { t } = useTranslation();
   const props = {
     role: "img",
-    "aria-label": t(mentions ? "shell.unreadMentions" : "shell.unread", { count }),
+    "aria-label": t(mentions ? "shell.unreadForYou" : "shell.unread", { count }),
     children: badgeCount(count),
   };
   return quiet ? (
@@ -2823,13 +2827,21 @@ const placeName = (t: TFunction, g: WorkspaceGroup) => (g.thisComputer ? t("shel
 const serverIcon = (g: WorkspaceGroup): IconName => (g.cloud ? "cloud" : g.thisComputer ? "computer" : "globe");
 
 /**
- * A group's name over its workspaces in "Your workspaces": in the desktop app its server (ADR 0154), with whose account
- * it is where the server has several (ADR 0183) and its state as words in the line, never a pill (ADR 0158): stopped,
- * offline since. Outside the app there is one server, so each group is one of the browser's accounts.
+ * A group's name over its workspaces in "Your workspaces": in the desktop app its server (ADR 0154), by its address
+ * alone, with whose account it is where the server has several (ADR 0183) and its state as words in the line, never a
+ * pill (ADR 0158): stopped, offline since. One line: the address gives way first, the state never. Outside the app
+ * there is one server, so each group is one of the browser's accounts.
  */
 function GroupHeading({ group: g }: { group: WorkspaceGroup }) {
   const { t, i18n } = useTranslation();
-  if (!g.desktop) return <MenuHeading plain>{g.account?.email ?? g.name}</MenuHeading>;
+  if (!g.desktop)
+    return (
+      <MenuHeading plain title={g.account?.email ?? g.name}>
+        <span className="sidebar__menu-place">
+          <Address text={g.account?.email ?? g.name} />
+        </span>
+      </MenuHeading>
+    );
   const offline =
     g.state === "offline" &&
     (g.thisComputer
@@ -2837,18 +2849,66 @@ function GroupHeading({ group: g }: { group: WorkspaceGroup }) {
       : t("shell.serverOffline", {
           time: formatTime(i18n.language, new Date(g.offlineSince ?? Date.now()).toISOString()),
         }));
+  const email = g.several && g.account ? g.account.email : null;
   return (
-    <MenuHeading plain icon={serverIcon(g)}>
-      <span>
-        {placeName(t, g)}
-        {g.several && g.account && <span className="sidebar__menu-note"> · {g.account.email}</span>}
-        {offline ? (
-          <span className="sidebar__menu-note sidebar__menu-state"> · {offline}</span>
-        ) : (
-          !g.cloud && !g.thisComputer && <span className="sidebar__menu-note"> · {t("shell.yourServer")}</span>
-        )}
+    <MenuHeading plain icon={serverIcon(g)} title={[placeName(t, g), email, offline].filter(Boolean).join(" · ")}>
+      <span className="sidebar__menu-place">
+        <Address text={placeName(t, g)} />
+        {email && <Address text={email} lead=" · " className="sidebar__menu-note" />}
+        {offline && <span className="sidebar__menu-note sidebar__menu-state">{offline}</span>}
       </span>
     </MenuHeading>
+  );
+}
+
+/**
+ * An address on a heading's one line: whole when it fits, else cut in its middle with its end kept
+ * ("build-box.tail0…ts.net", `addressParts`). Fitted at the heading's width, again when that changes; with no layout to
+ * measure (a test), or no cut that fits, the CSS ellipsis at its end.
+ */
+function Address({ text, lead = "", className }: { text: string; lead?: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const { head, tail } = addressParts(text);
+    setShown(text);
+    if (!el || !tail || typeof ResizeObserver === "undefined") return;
+    const letters = Array.from(head);
+    const range = document.createRange();
+    // A pixel to spare: a box that shrinks with its neighbours is a fraction of one short of its words.
+    const fits = (words: string) => {
+      el.textContent = lead + words;
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width <= el.getBoundingClientRect().width + 1;
+    };
+    const fit = () => {
+      el.style.textOverflow = "clip";
+      let best = fits(text) ? text : null;
+      let lo = 1;
+      let hi = best === null ? letters.length - 1 : 0;
+      while (lo <= hi) {
+        const keep = (lo + hi) >> 1;
+        const words = `${letters.slice(0, keep).join("")}…${tail}`;
+        if (fits(words)) {
+          best = words;
+          lo = keep + 1;
+        } else hi = keep - 1;
+      }
+      // What fits is clipped, never ellipsized for the spare pixel; nothing fitting falls back to the end ellipsis.
+      el.style.textOverflow = best === null ? "" : "clip";
+      el.textContent = lead + (best ?? text);
+      setShown(best ?? text);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el.parentElement?.parentElement ?? el);
+    return () => watch.disconnect();
+  }, [text, lead]);
+  return (
+    <span ref={ref} className={cx("sidebar__menu-cut", className)}>
+      {lead + shown}
+    </span>
   );
 }
 

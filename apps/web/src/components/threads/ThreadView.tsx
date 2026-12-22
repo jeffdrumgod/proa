@@ -29,7 +29,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
-import { useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
+import { useFollowToggle, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
 import "./threads.css";
 
 /**
@@ -116,8 +116,7 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
 }
 
 export interface ThreadSession {
-  back: () => void;
-  identity: (title: ReactNode) => ReactNode;
+  identity: ReactNode;
   details: ReactNode;
 }
 
@@ -149,6 +148,7 @@ export function ThreadHeader({
   const toast = useToast();
   const controls = useThreadControls();
   const flows = useThreadFlows();
+  const setFollowing = useFollowToggle();
   const navigate = useNavigate();
   const channelParams = { orgId: org.id, channelId: thread.channelId };
   const where = useThreadWhere(thread);
@@ -174,9 +174,7 @@ export function ThreadHeader({
               icon="chevronLeft"
               aria-label={t("threads.view.backTo", { where })}
               title={t("threads.view.backTo", { where })}
-              onClick={
-                session?.back ?? (() => void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams }))
-              }
+              onClick={() => void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams })}
             />
           </>
         )}
@@ -192,7 +190,7 @@ export function ThreadHeader({
           />
         )}
         {session ? (
-          session.identity(title)
+          session.identity
         ) : (
           <span className="thread-head__who" aria-hidden="true">
             {people.length > 0 ? (
@@ -225,7 +223,26 @@ export function ThreadHeader({
             )}
           </span>
         )}
+        {/* Following: its replies notify me and count red for me. On, the bell stays pushed in. A coding session's
+            bar has no room for it on a phone: there it is in the menu. */}
+        {!session && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="bell"
+            aria-label={t("threads.actions.follow")}
+            aria-pressed={Boolean(thread.following)}
+            title={t(thread.following ? "threads.actions.unfollow" : "threads.actions.follow")}
+            onClick={() => setFollowing(thread.id, !thread.following)}
+          />
+        )}
         <MoreMenu label={more}>
+          {session && (
+            <MenuItem icon="bell" onSelect={() => setFollowing(thread.id, !thread.following)}>
+              {t(thread.following ? "threads.actions.unfollow" : "threads.actions.follow")}
+            </MenuItem>
+          )}
           <MenuItem
             icon={thread.channelKind === "dm" ? "message" : "channel"}
             onSelect={() => {
@@ -298,7 +315,7 @@ export function ThreadHeader({
           </>
         )}
       </div>
-      {!session && title}
+      {title}
       {controls.dialog}
     </header>
   );

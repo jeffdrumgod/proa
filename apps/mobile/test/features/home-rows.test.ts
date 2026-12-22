@@ -67,6 +67,29 @@ const agentDm = (): ConversationRow => ({
 });
 
 describe("a conversation's row says it from plain values, worked out once per screen", () => {
+  test("the conversations list identifies a thread preview without moving the DM entry", async () => {
+    const ctx = await context();
+    const read = (threadId?: string) => {
+      const [row] = buildConversations({
+        channels: [],
+        threads: [],
+        dms: [
+          {
+            channelId: "c-ada",
+            with: { type: "agent", id: ada.id, name: "Ada", handle: "ada" },
+            lastMessage: { id: "msg", body: "Done", threadId, createdAt: at(5), authorType: "agent" },
+            unread: 1,
+          },
+        ],
+      });
+      if (!row) throw new Error("missing DM");
+      expect(row.key).toBe("d:c-ada");
+      return rowFacts(row, undefined, ctx);
+    };
+    expect(read("root").line).toMatchObject({ kind: "last", text: "Thread · Done" });
+    expect(read().line).toMatchObject({ kind: "last", text: "Done" });
+  });
+
   test("a screen formats a stable row once and refreshes it on a new clock or directory", async () => {
     const reader = createRowReader();
     let calls = 0;
@@ -99,9 +122,9 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(read(dm, hold)).toBe(waiting);
     expect(read(dm)).toEqual(original);
     const old = channel();
-    const next = channel({ unreadCount: 7 });
+    const next = channel({ mentionCount: 7 });
     expect(old.key).toBe(next.key);
-    expect(read(old).badge).toBe(2);
+    expect(read(old).badge).toBe(0);
     expect(read(next).badge).toBe(7);
   });
 
@@ -110,11 +133,12 @@ describe("a conversation's row says it from plain values, worked out once per sc
     const facts = rowFacts(channel(), undefined, ctx);
     expect(facts.line).toEqual({ kind: "last", lead: "Theo", text: "Bom dia" });
     expect(facts.label).toBe("Theo: Bom dia");
-    expect(facts.badge).toBe(2);
+    // Unread but nothing for me: bold, no number, as on the web.
+    expect(facts.badge).toBe(0);
     expect(facts.mention).toBe(false);
     expect(facts.time).toBe(`at ${at(5).slice(11, 16)}`);
     expect(facts.place).toBeNull();
-    // A mention of me is the row's number, as on the web.
+    // What is for me (a mention, a reply in a thread I follow) is the row's red number, as on the web.
     expect(rowFacts(channel({ mentionCount: 1 }), undefined, ctx)).toMatchObject({ badge: 1, mention: true });
   });
 
