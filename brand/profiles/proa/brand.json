@@ -103,7 +103,7 @@
     },
     "packages/ui/src/sky/math.ts": {
       "file": "override/packages/ui/src/sky/math.ts",
-      "upstreamSha256": "8e86b7c2268b2f38ee031e257928ec613ff8df24ae0d17e91b1ed29d37bb9e29"
+      "upstreamSha256": "4020644cac5364a898514295086f9983aeb70794708c7bfd631fa2fd8aeb46c3"
     },
     "apps/desktop/scripts/pixel-art.ts": {
       "file": "override/apps/desktop/scripts/pixel-art.ts",
@@ -111,7 +111,7 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "d9f94bb841b4549cd9a5c53ac7045a8b4e414b3a9ce86f3b99bb912237daf68c"
+      "upstreamSha256": "03914089000000e1f152b39efced1a8cddbbc2f6a17869a401ec4a0e75f40814"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
