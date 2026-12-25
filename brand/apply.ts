@@ -430,8 +430,8 @@ export interface LogoProps {`,
     rule: "mobile: splash name",
     file: "apps/mobile/src/features/launch/LaunchSplash.tsx",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Match the source template literally, without interpolation.
-    find: 'accessibilityLabel={lineText ? `agentes.chat. ${lineText}` : "agentes.chat"}',
-    replace: `accessibilityLabel={lineText ? \`${NAME}. \${lineText}\` : ${JSON.stringify(NAME)}}`,
+    find: 'accessibilityLabel={words ? `agentes.chat. ${words}` : "agentes.chat"}',
+    replace: `accessibilityLabel={words ? \`${NAME}. \${words}\` : ${JSON.stringify(NAME)}}`,
   },
   ...keyedFixed,
 ];

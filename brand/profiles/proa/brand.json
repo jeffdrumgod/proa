@@ -79,11 +79,11 @@
     },
     "packages/ui/test/sky.test.tsx": {
       "file": "override/packages/ui/test/sky.override-test.tsx",
-      "upstreamSha256": "a6445e50ddd9bfbe4eff4c04d6eb5a909b15eaef5a0df02c4e2895bfefc444a4"
+      "upstreamSha256": "c8aa06d890f6ac0f5a227a1caa672d0301a0914cd87fbad1cd22100e6530ff9c"
     },
     "packages/ui/test/components.test.tsx": {
       "file": "override/packages/ui/test/components.override-test.tsx",
-      "upstreamSha256": "232ca4ca72b11bb3f0551e34173bfb420741c758201d9abecd4ce5fb2efd8fd9"
+      "upstreamSha256": "f02f3d59ded324abe075dbb9387e60cb23d664cd3b5608c49775177ef1f45d1b"
     },
     "packages/ui/test/app-icons.test.ts": {
       "file": "override/packages/ui/test/app-icons.override-test.ts",
@@ -91,7 +91,7 @@
     },
     "packages/ui/test/media.test.tsx": {
       "file": "override/packages/ui/test/media.override-test.tsx",
-      "upstreamSha256": "bdceaf2205f1f2c25dcc6c74d10110a3023d3888db264d1c421b898580f0d69e"
+      "upstreamSha256": "d51f0ff1df186d2cfe957335280be5273a8de2390663a1540f49ced1feb625c1"
     },
     "packages/ui/test/dither.test.tsx": {
       "file": "override/packages/ui/test/dither.override-test.tsx",
@@ -111,15 +111,15 @@
     },
     "apps/mobile/test/features/settings.test.ts": {
       "file": "override/apps/mobile/test/features/settings.override-test.ts",
-      "upstreamSha256": "03914089000000e1f152b39efced1a8cddbbc2f6a17869a401ec4a0e75f40814"
+      "upstreamSha256": "036ffdedc57b795d7799941c1bd1d639fc26a8afa98268dfd1ac5b02bedb0f0c"
     },
     "packages/ui/src/sky/wallpaper.ts": {
       "file": "override/packages/ui/src/sky/wallpaper.ts",
-      "upstreamSha256": "30e33874d280cf5a592773c227b3b154c7c17a0e722beb279833565c1bb4ec7e"
+      "upstreamSha256": "4f0549360b143c92d0ac2f7db6bd232745365461bf94209f978f3ed975a271f2"
     },
     "packages/ui/src/sky/engine.ts": {
       "file": "override/packages/ui/src/sky/engine.ts",
-      "upstreamSha256": "a02851c09779b196e6e285af8d3e73b810a0f5e7918f42fed771a0b19a1d772a"
+      "upstreamSha256": "fdcb6750c02a863e265b76a6e7e1b7f7038bd2fd1425b4e56be4ce24142df5be"
     },
     "packages/ui/src/sky/burst.ts": {
       "file": "override/packages/ui/src/sky/burst.ts",
@@ -135,11 +135,11 @@
     },
     "apps/web/src/components/AuthLayout.tsx": {
       "file": "override/apps/web/src/components/AuthLayout.tsx",
-      "upstreamSha256": "8309c484abdb39cfbc3bfe8947f6794479557811992959b85404cf29ed99c542"
+      "upstreamSha256": "c1c3143acb1521a88db7d662115474b98ff4c96142869dacef70a1584197d538"
     },
     "packages/ui/src/components/Surfaces.tsx": {
       "file": "override/packages/ui/src/components/Surfaces.tsx",
-      "upstreamSha256": "49167437549e35e3b73c9acaa6f7583fc7eacbb6da63ca671fdd33de56c52d7b"
+      "upstreamSha256": "ac37d62a8cce4a83cdd9a10fb9902c243ca8f9cbea1461ec10e26d179f705127"
     },
     "docs/design/desktop/wall.ts": {
       "file": "override/docs/design/desktop/wall.ts",
@@ -611,8 +611,8 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page imports, the status line",
       "file": "apps/web/src/components/devices/DevicePage.tsx",
-      "find": "  shareInternetText,\n  spillOfUse,\n",
-      "replace": "  spillOfUse,\n"
+      "find": "  shareInternetText,\n  shownStatus,\n",
+      "replace": "  shownStatus,\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the computer's page imports, the hint",
@@ -641,14 +641,14 @@
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, nothing to save",
       "file": "apps/web/src/pages/ConnectPage.tsx",
-      "find": "                      ...(lends && lend !== lendDefault ? { shareInternet: lend } : {}),\n",
+      "find": "                    ...(lends && lend !== lendDefault ? { shareInternet: lend } : {}),\n",
       "replace": ""
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): connecting a computer, one line and no switch",
       "file": "apps/web/src/pages/ConnectPage.tsx",
-      "find": "              {lends && (\n                <SettingRow\n                  id=\"connect-internet\"\n                  title={t(\"devices.shareInternet\")}\n                  hint={shareInternetHint(t, auth.data)}\n                >\n                  <Switch checked={lend} onCheckedChange={setLend} />\n                </SettingRow>\n              )}\n",
-      "replace": "              {lends && <SettingRow id=\"connect-internet\" title={t(\"devices.shareInternetJoin\")} />}\n"
+      "find": "                {lends && (\n                  <SettingRow\n                    id=\"connect-internet\"\n                    title={t(\"devices.shareInternet\")}\n                    hint={shareInternetHint(t, auth.data)}\n                  >\n                    <Switch checked={lend} onCheckedChange={setLend} />\n                  </SettingRow>\n                )}\n",
+      "replace": "                {lends && <SettingRow id=\"connect-internet\" title={t(\"devices.shareInternetJoin\")} />}\n"
     },
     {
       "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone's computer page, one line and no switch",
@@ -693,18 +693,6 @@
       "replace": "    expect(screen().getByText(\"In Proa, this computer doesn't lend its internet to agents.\")).toBeTruthy();\n    expect(screen().queryByRole(\"switch\", { name: \"Agents use this computer's internet\" })).toBeNull();\n"
     },
     {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone test of the computer's page",
-      "file": "apps/mobile/test/features/egress-share.test.ts",
-      "find": "  // Shown where there is something to lend to, and to whoever may change it or while it is on.\n  expect(computer).toContain(\"d.shareInternet && (d.mayManage || sharing)\");\n  expect(computer).toContain('label={t(\"mobile.settings.machine.lendInternet\")}');\n  expect(computer).toContain(\"status={shareInternetText(t, d, lending) ?? undefined}\");\n  // What goes through it depends on the server: all TCP on the Cloud, what follows proxy settings on one's own.\n  expect(computer).toContain(\"text: shareInternetHint(t, auth.data),\");\n  // Its owner turns it on; an admin may only turn it off.\n  expect(computer).toContain(\"disabled={!d.mayManage || (!mine && !sharing)}\");\n  // The pending value shows at once; on again picks it first, its owner's alone.\n  expect(computer).toContain(\"(share.isPending ? share.variables : undefined) ?? d.shareInternet?.on ?? false\");\n  expect(computer).toContain('label={t(\"devices.shareInternetPick\")}');\n  expect(computer).toContain(\"lending !== null && mine\");\n",
-      "replace": "  // This build lends none: where there is something to lend to, one line and no switch.\n  expect(computer).toContain(\n    '{d.shareInternet ? <GroupedRow label={t(\"devices.shareInternetJoin\")} labelLines={3} /> : null}',\n  );\n  expect(computer).not.toContain('label={t(\"mobile.settings.machine.lendInternet\")}');\n"
-    },
-    {
-      "why": "privacy: no lent internet (ADR 0237, the runner refuses every egress.dial): the phone test of use only this computer's internet",
-      "file": "apps/mobile/test/features/egress-share.test.ts",
-      "find": "  expect(computer).toContain(\n    \"{sharing && d.shareInternet?.only !== undefined && (d.mayManage || onlyLent) ? ( <GroupedRow depth={1}\",\n  );\n  expect(computer).toContain('label={t(\"mobile.settings.machine.lendOnly\")}');\n  expect(computer).toContain('text: t(\"devices.shareInternetOnlyHint\"),');\n  // Its owner turns it on; an admin may only turn it off.\n  expect(computer).toContain(\"disabled={!d.mayManage || (!mine && !onlyLent)}\");\n  expect(computer).toContain(\"api.devices.updateComputer(orgId, d.id, { internetOnly: on })\");\n",
-      "replace": "  // This build lends none, so there is nothing to use only.\n  expect(computer).not.toContain('label={t(\"mobile.settings.machine.lendOnly\")}');\n"
-    },
-    {
       "why": "privacy: no browser asks GitHub for the upstream's server releases (#1629): they are not this build's, whose versions are its own tags",
       "file": "packages/client/src/api/http-client.ts",
       "find": "      serverRelease: () => fetchServerRelease(options.fetch ?? ((input, init) => fetch(input, init))),\n",
@@ -737,7 +725,7 @@
     {
       "why": "privacy: agents don't use the person's own apps (ADR 0258, on upstream with no switch): the server offers no apps_* tools",
       "file": "apps/server/src/engine.ts",
-      "find": "      // The person's own apps on their connected computer (ADR 0258): with Run code, when its runner serves them.\n      createPersonAppsToolSource({ machines: { hub: machineHub } }),\n",
+      "find": "      // The person's own apps on their connected computer (ADR 0258): with Run code, when its runner serves them.\n      createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub }),\n",
       "replace": "      // No tools for the person's own apps (ADR 0258): this build doesn't offer them.\n"
     },
     {
@@ -981,8 +969,8 @@
     {
       "why": "agent look: up to 24 px only the head, no tile (the web's sm joins xs)",
       "file": "packages/ui/src/components/Avatar.tsx",
-      "find": "  const tile = kind === \"agent\" && stacked ? false : (framed ?? (size !== \"xs\" && size !== \"xl\"));",
-      "replace": "  const tile = kind === \"agent\" && stacked ? false : (framed ?? (size !== \"xs\" && size !== \"sm\" && size !== \"xl\"));",
+      "find": "  const tile = kind === \"agent\" && stacked === \"body\" ? false : (framed ?? (size !== \"xs\" && size !== \"xl\"));",
+      "replace": "  const tile = kind === \"agent\" && stacked === \"body\" ? false : (framed ?? (size !== \"xs\" && size !== \"sm\" && size !== \"xl\"));",
       "count": 1
     },
     {
@@ -1023,8 +1011,8 @@
     {
       "why": "agent look: the phone's tile is round",
       "file": "apps/mobile/src/agent/AgentAvatar.tsx",
-      "find": "          borderRadius: radius ?? size * 0.3,",
-      "replace": "          borderRadius: radius ?? size / 2,",
+      "find": "borderRadius: radius ?? size * 0.3,",
+      "replace": "borderRadius: radius ?? size / 2,",
       "count": 2
     },
     {
@@ -1039,13 +1027,6 @@
       "file": "apps/mobile/src/agent/poses.ts",
       "find": "  const inner = size * (withAccessory ? 0.6 : 0.66);\n  return {\n    x: (size - inner) / 2,\n    y: size - inner - size * (withAccessory ? 0.1 : 0.14),",
       "replace": "  const inner = size * 0.64;\n  return {\n    x: (size - inner) / 2,\n    y: size - inner - size * 0.15,",
-      "count": 1
-    },
-    {
-      "why": "agent look: a group's square cell keeps the body the size it has bare (the Proa's hats sit on the head, so the upstream's bigger box for a hat drew the body bigger)",
-      "file": "apps/mobile/src/features/shared/group-face.ts",
-      "find": "      : width * (unit.withAccessory ? 0.92 : 0.76);",
-      "replace": "      : (width * 0.76) / unit.inner;",
       "count": 1
     },
     {
@@ -1077,10 +1058,10 @@
       "count": 1
     },
     {
-      "why": "agent look test: the phone's tile is round",
-      "file": "apps/mobile/test/island-faces.test.ts",
-      "find": "  expect(source(\"agent/AgentAvatar.tsx\")).toContain(\"borderRadius: radius ?? size * 0.3\");",
-      "replace": "  expect(source(\"agent/AgentAvatar.tsx\")).toContain(\"borderRadius: radius ?? size / 2\");",
+      "why": "agent look test: a group's block has Timo's eyes, their light drawn over the ink",
+      "file": "packages/ui/test/group-face.test.ts",
+      "find": "    expect([...inks]).toEqual([EYE_COLOR]);",
+      "replace": "    expect([...inks][0]).toBe(EYE_COLOR);",
       "count": 1
     },
     {

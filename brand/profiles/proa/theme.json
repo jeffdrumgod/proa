@@ -96,18 +96,15 @@
   },
   "replaceHexIn": [
     "packages/ui/src/styles/components.css",
-    "apps/desktop/src/report/report.css",
     "apps/mobile/app.config.ts",
     "apps/mobile/src/ui/presence-badge.ts",
     "apps/web/index.html",
     "apps/desktop/src/cover/cover.css",
     "apps/web/src/layout.css",
     "packages/ui/src/components/JourneyScene.tsx",
-    "apps/web/src/pages/onboarding.css",
     "packages/ui/src/sky/team.ts",
     "packages/ui/src/sky/workspace.ts",
     "apps/server/runner/assets/start/start.css.txt",
-    "apps/mobile/src/features/launch/LaunchSplash.tsx",
     "apps/web/src/components/welcome.css",
     "apps/web/src/components/Sky.tsx"
   ]
