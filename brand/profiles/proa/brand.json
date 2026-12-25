@@ -1080,6 +1080,27 @@
       "find": "    // The Apple Watch app and its complications (ADR 0279): two watchOS targets built from apps/mobile/watch, the app\n    // embedded in this one. The iPhone hands it the session (modules/watch-link).\n    \"./plugins/with-watch-app\",\n",
       "replace": "    // Proa: no Apple Watch app (ADR 0279) until the watch draws Timo.\n",
       "count": 1
+    },
+    {
+      "why": "Android's snackbar: its action takes the other theme's accent in light too (the profile's agent2 is 4.40:1 on ink2)",
+      "file": "apps/mobile/src/ui/Toast.tsx",
+      "find": "      action: scheme === \"dark\" ? inside.agent : colors.agent2,",
+      "replace": "      action: inside.agent,",
+      "count": 1
+    },
+    {
+      "why": "snackbar test: the action's color in the profile",
+      "file": "apps/mobile/test/android-snackbar-sheets.test.ts",
+      "find": "    expect(colors).toContain('action: scheme === \"dark\" ? inside.agent : colors.agent2,');",
+      "replace": "    expect(colors).toContain(\"action: inside.agent,\");",
+      "count": 1
+    },
+    {
+      "why": "snackbar test: the pair that is read in light",
+      "file": "apps/mobile/test/android-snackbar-sheets.test.ts",
+      "find": "    expect(contrast(light.agent2, light.ink2)).toBeGreaterThan(4.5);",
+      "replace": "    expect(contrast(dark.agent, light.ink2)).toBeGreaterThan(4.5);",
+      "count": 1
     }
   ],
   "texts": {
