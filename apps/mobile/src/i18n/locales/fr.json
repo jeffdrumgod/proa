@@ -169,8 +169,5 @@
   },
   "search": {
     "placeholder": "Rechercher"
-  },
-  "picker": {
-    "none": "Rien pour « {{text}} »."
   }
 }

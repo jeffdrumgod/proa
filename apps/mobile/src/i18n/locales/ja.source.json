@@ -373,8 +373,5 @@
   },
   "search.placeholder": {
     "value": "Search"
-  },
-  "picker.none": {
-    "value": "Nothing matches “{{text}}”."
   }
 }

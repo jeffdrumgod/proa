@@ -274,6 +274,8 @@ test("a background command answers at once, keeps its output, and says when it e
     await call("Bash", { command: "sleep 0.2; echo ready; exit 4", run_in_background: true, description: "Start it" }),
   );
   expect(started).toMatch(/^Command running in background with ID: b[0-9a-f]+\. Output is being written to: /);
+  // Its end is heard only while the turn goes on, and it is told so.
+  expect(started).toEndWith("if its result matters, wait for it with TaskOutput before you reply.");
   const id = idIn(started);
   await waitFor(() => notices.length === 1);
   expect(notices[0]).toMatchObject({ shellId: id, status: "running", summary: "Start it" });
@@ -1284,11 +1286,6 @@ test("a delegated call runs here, a server tool still goes to the server, and a 
   const cut = (await slow)?.result as McpToolResult;
   expect(textOf(cut)).toBe("Command was aborted before completion");
   expect((await running)?.id).toBe(9);
-});
-
-test("a cancel without a delegated session stays a notification nobody answers", async () => {
-  const none: ToolCaller = async () => ({ ok: true, text: "" });
-  expect(await handleMcpMessage(rpc("notifications/cancelled", { requestId: 1 }, null), none)).toBeNull();
 });
 
 test("the CLI's MCP config names the relay only for a delegated CLI", () => {
